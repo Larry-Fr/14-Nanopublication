@@ -1,0 +1,1006 @@
+{
+  "_example": true,
+  "_note": "示例：以下 22 条断言为结构演示，全部来自一篇合成样例论文，非任何真实文献；DOI 为占位符。仅供接口与字段用法说明，不冒充正式案例结果。",
+  "assertions": [
+    {
+      "id": "A-01",
+      "statement": "在 2 型糖尿病小鼠模型（db/db）中，与安慰剂相比，化合物 X 使空腹血糖下降 32%。",
+      "subject": "化合物 X",
+      "predicate": "causes",
+      "object": "空腹血糖下降 32%（与安慰剂相比）",
+      "conditions": [
+        "2 型糖尿病小鼠模型（db/db）",
+        "与安慰剂相比"
+      ],
+      "evidence": {
+        "fragment": "Compound X reduced fasting blood glucose by 32% relative to placebo in db/db mice.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.1",
+        "paragraph": 2,
+        "sentence": 1,
+        "pages": [
+          4
+        ],
+        "offset": "char 4210-4312",
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024",
+        "note": "合成样例；DOI 为占位符。"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote",
+        "explanation": "数值与比较基准均在片段内。"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-02",
+      "statement": "在体外激酶实验中，化合物 X 以 IC50 = 12 nM 抑制靶点 Y 的酶活性。",
+      "subject": "化合物 X",
+      "predicate": "inhibits",
+      "object": "靶点 Y 的酶活性（IC50 = 12 nM）",
+      "conditions": [
+        "体外激酶实验"
+      ],
+      "evidence": {
+        "fragment": "X inhibited the kinase activity of Y with an IC50 of 12 nM in vitro.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.2",
+        "paragraph": 1,
+        "sentence": 2,
+        "pages": [
+          5
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-03",
+      "statement": "干预组的有效率（78%）高于对照组（61%）。",
+      "subject": "干预组有效率（78%）",
+      "predicate": "greater_than",
+      "object": "对照组有效率（61%）",
+      "evidence": {
+        "fragment": "The response rate was 78% in the intervention arm versus 61% in the control arm.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.3",
+        "paragraph": 1,
+        "sentence": 1,
+        "pages": [
+          6
+        ],
+        "table": "Table 2",
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-04",
+      "statement": "治疗组 ≥3 级不良事件发生率（5.1%）低于对照组（9.3%）。",
+      "subject": "治疗组 ≥3 级不良事件发生率（5.1%）",
+      "predicate": "less_than",
+      "object": "对照组 ≥3 级不良事件发生率（9.3%）",
+      "evidence": {
+        "fragment": "Grade ≥3 adverse events occurred in 5.1% of treated patients versus 9.3% of controls.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true,
+        "additional_fragments": [
+          "Table 3 header: Control | Treatment"
+        ]
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.4",
+        "paragraph": 2,
+        "pages": [
+          7
+        ],
+        "table": "Table 3",
+        "ocr": false,
+        "table_binding": {
+          "table_id": "Table 3",
+          "row_key": "Grade ≥3 adverse events",
+          "column_key": "Treatment",
+          "header_path": [
+            "Treatment"
+          ],
+          "cell_text": "5.1%",
+          "offset": {
+            "row": 1,
+            "column": 2
+          },
+          "binding_note": "合成示例：不良事件行 × Treatment 列得到 5.1%；正式运行时须与实际表格索引一致。",
+          "human_review_status": "pending",
+          "human_reviewer": null,
+          "human_review_note": "合成结构示例，未经人工表格语义复核；不代表真实论文认证。"
+        }
+      },
+      "additional_locators": [
+        {
+          "source_file": "paper.pdf",
+          "section": "Table 3 header",
+          "table": "Table 3",
+          "pages": [7],
+          "ocr": false
+        }
+      ],
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "table_extraction",
+        "explanation": "数值来自 Table 3 单元格，正文一致。"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-05",
+      "statement": "干预组与对照组的 28 天全因死亡率无统计学显著差异（P = 0.42）。",
+      "subject": "干预组 28 天全因死亡率",
+      "predicate": "equal_to",
+      "object": "对照组 28 天全因死亡率",
+      "conditions": [
+        "P = 0.42"
+      ],
+      "evidence": {
+        "fragment": "The 28-day all-cause mortality did not differ between the two arms (P = 0.42).",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true,
+        "note": "无差异用 equal_to 表达，negation 不置 true。"
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.5",
+        "paragraph": 3,
+        "pages": [
+          8
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-06",
+      "statement": "血清标志物 M 的水平与疾病严重程度评分呈正相关（r = 0.61）。",
+      "subject": "血清标志物 M 水平",
+      "predicate": "correlates_with",
+      "object": "疾病严重程度评分（r = 0.61）",
+      "conditions": [
+        "Pearson r = 0.61"
+      ],
+      "evidence": {
+        "fragment": "Serum marker M levels correlated positively with disease severity score (r = 0.61).",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.6",
+        "paragraph": 1,
+        "pages": [
+          9
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote",
+        "explanation": "原文仅声称相关，不升级为因果。"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-07",
+      "statement": "携带风险等位基因 G 与患病风险升高相关（OR = 1.42, 95% CI 1.15–1.75）。",
+      "subject": "携带风险等位基因 G",
+      "predicate": "associated_with",
+      "object": "患病风险升高（OR = 1.42, 95% CI 1.15–1.75）",
+      "evidence": {
+        "fragment": "Carrying risk allele G was associated with increased disease risk (OR 1.42, 95% CI 1.15-1.75).",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.7",
+        "paragraph": 2,
+        "pages": [
+          10
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-08",
+      "statement": "氧化应激部分中介了高糖对血管内皮细胞凋亡的促发作用。",
+      "subject": "氧化应激",
+      "predicate": "mediates",
+      "object": "高糖对血管内皮细胞凋亡的促发作用",
+      "conditions": [
+        "部分中介"
+      ],
+      "evidence": {
+        "fragment": "Scavenging ROS attenuated high-glucose-induced endothelial apoptosis, whereas ROS alone recapitulated part of the pro-apoptotic effect.",
+        "quote": true,
+        "evidence_type": "indirect",
+        "inference_path": "清除 ROS 减弱高糖促凋亡效应，且 ROS 单独可部分复现该效应 → 满足部分中介；原文未直接使用 mediates 一词。",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 4.1",
+        "paragraph": 3,
+        "pages": [
+          12
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "medium",
+        "basis": "indirect_inference",
+        "explanation": "由两条底层证据推理得出中介关系。"
+      },
+      "status": "verified",
+      "quality_flags": [
+        "indirect_inference"
+      ],
+      "claim_type": "corollary"
+    },
+    {
+      "id": "A-09",
+      "statement": "基线生物标志物 B 的水平可预测治疗后 12 周的复发风险（AUC = 0.83）。",
+      "subject": "基线生物标志物 B 水平",
+      "predicate": "predicts",
+      "object": "治疗后 12 周复发风险（AUC = 0.83）",
+      "evidence": {
+        "fragment": "Baseline biomarker B predicted 12-week recurrence risk (AUC = 0.83).",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 4.2",
+        "paragraph": 1,
+        "pages": [
+          13
+        ],
+        "figure": "Figure 4",
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-10",
+      "statement": "该酶促反应需要 ATP 提供能量。",
+      "subject": "该酶促反应",
+      "predicate": "requires",
+      "object": "ATP（提供能量）",
+      "evidence": {
+        "fragment": "The enzymatic reaction required ATP.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Methods 2.3",
+        "paragraph": 2,
+        "pages": [
+          3
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-11",
+      "statement": "干预组 HbA1c 较基线平均下降 1.2 个百分点（95% CI 0.8–1.6）。",
+      "subject": "干预组 HbA1c 较基线变化",
+      "predicate": "has_value",
+      "object": "-1.2 个百分点（95% CI 0.8–1.6）",
+      "conditions": [
+        "较基线"
+      ],
+      "evidence": {
+        "fragment": "In the intervention arm, HbA1c decreased from baseline by 1.2 percentage points (95% CI 0.8-1.6).",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.1",
+        "paragraph": 3,
+        "pages": [
+          4
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-12",
+      "statement": "血清蛋白浓度采用 ELISA 方法测定。",
+      "subject": "血清蛋白浓度",
+      "predicate": "measured_by",
+      "object": "ELISA 方法",
+      "evidence": {
+        "fragment": "Serum protein levels were measured by ELISA.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Methods 2.4",
+        "paragraph": 1,
+        "pages": [
+          3
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-13",
+      "statement": "该保护效应在糖尿病小鼠模型中被观察到。",
+      "subject": "该保护效应",
+      "predicate": "observed_in",
+      "object": "糖尿病小鼠模型",
+      "evidence": {
+        "fragment": "This protective effect was observed in diabetic mice.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Discussion",
+        "paragraph": 2,
+        "pages": [
+          15
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-14",
+      "statement": "肿瘤组织高表达免疫检查点分子 PD-L1。",
+      "subject": "肿瘤组织",
+      "predicate": "expresses",
+      "object": "PD-L1（高表达）",
+      "evidence": {
+        "fragment": "Tumor tissues highly expressed PD-L1.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 5.1",
+        "paragraph": 1,
+        "pages": [
+          14
+        ],
+        "figure": "Figure 5",
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "figure_extraction",
+        "explanation": "正文陈述 + 图 5 免疫组化一致。"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-15",
+      "statement": "化合物 X 属于双胍类化合物。",
+      "subject": "化合物 X",
+      "predicate": "is_a",
+      "object": "双胍类化合物",
+      "evidence": {
+        "fragment": "Compound X is a biguanide.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Introduction",
+        "paragraph": 1,
+        "pages": [
+          1
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-16",
+      "statement": "该催化结构域是靶点 Y 蛋白的组成部分。",
+      "subject": "该催化结构域",
+      "predicate": "part_of",
+      "object": "靶点 Y 蛋白",
+      "evidence": {
+        "fragment": "This catalytic domain is part of protein Y.",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Introduction",
+        "paragraph": 3,
+        "pages": [
+          2
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-17",
+      "statement": "前体药物 X 在肝微粒体中转化为活性代谢物 X1。",
+      "subject": "前体药物 X",
+      "predicate": "converts_to",
+      "object": "活性代谢物 X1",
+      "conditions": [
+        "肝微粒体"
+      ],
+      "evidence": {
+        "fragment": "X1 was detected in liver microsome incubations of X.",
+        "quote": true,
+        "evidence_type": "indirect",
+        "inference_path": "正文检测到 X1 + 图 3a 显示 X 随时间减少且 X1 增加 → 综合推断 X 转化为 X1。",
+        "minimal_sufficient": false,
+        "additional_fragments": [
+          "Figure 3a: time course showing decreasing X and increasing X1."
+        ],
+        "note": "证据跨正文与图 3a；仅靠正文片段不足以定量支持转化关系。"
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 4.3",
+        "paragraph": 2,
+        "pages": [
+          12
+        ],
+        "figure": "Figure 3a",
+        "ocr": false
+      },
+      "additional_locators": [
+        {
+          "source_file": "paper.pdf",
+          "section": "Figure 3a caption",
+          "figure": "Figure 3a",
+          "pages": [
+            12
+          ],
+          "ocr": false
+        }
+      ],
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "medium",
+        "basis": "figure_extraction",
+        "explanation": "正文 + 图 3a 曲线共同支撑，跨图表拼接。"
+      },
+      "status": "verified",
+      "quality_flags": [
+        "cross_figure",
+        "indirect_inference"
+      ],
+      "claim_type": "corollary"
+    },
+    {
+      "id": "A-18",
+      "statement": "与安慰剂相比，化合物 X 不降低全因死亡率（HR = 0.98, 95% CI 0.86–1.12）。",
+      "subject": "化合物 X",
+      "predicate": "causes",
+      "negation": true,
+      "object": "全因死亡率降低（与安慰剂相比）",
+      "conditions": [
+        "HR = 0.98, 95% CI 0.86–1.12"
+      ],
+      "evidence": {
+        "fragment": "X did not reduce all-cause mortality compared with placebo (HR 0.98, 95% CI 0.86-1.12).",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true,
+        "note": "否定断言：predicate=causes 且 negation=true。"
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.5",
+        "paragraph": 4,
+        "pages": [
+          8
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote",
+        "explanation": "否定关系用 predicate+negation 表达，不另造反向关系。"
+      },
+      "status": "verified",
+      "quality_flags": [],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-19",
+      "statement": "化合物 X 可逆转动脉粥样硬化斑块。",
+      "subject": "化合物 X",
+      "predicate": "inhibits",
+      "object": "动脉粥样硬化斑块（逆转）",
+      "evidence": {
+        "fragment": null,
+        "quote": false,
+        "evidence_type": null,
+        "inference_path": null,
+        "minimal_sufficient": false,
+        "note": "全文未见斑块面积或逆转相关的数据片段。"
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": null,
+        "paragraph": null,
+        "sentence": null,
+        "pages": [],
+        "ocr": false,
+        "note": "未定位到支撑片段。"
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "low",
+        "basis": null,
+        "explanation": "未找到支撑片段，不作事实化。"
+      },
+      "status": "unverified",
+      "quality_flags": [
+        "insufficient_evidence"
+      ],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-20",
+      "statement": "两组之间在主要终点上存在统计学显著差异。",
+      "subject": "两组主要终点",
+      "predicate": "different_from",
+      "object": "统计学显著差异",
+      "evidence": {
+        "fragment": "There was no statistically significant difference between the two groups for the primary endpoint (P = 0.31).",
+        "quote": true,
+        "evidence_type": "direct",
+        "minimal_sufficient": true,
+        "note": "证据与断言方向相反。"
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 3.5",
+        "paragraph": 1,
+        "pages": [
+          8
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "high",
+        "basis": "direct_quote",
+        "explanation": "证据明确陈述无显著差异，与断言冲突。"
+      },
+      "status": "conflict",
+      "quality_flags": [
+        "conflict_evidence"
+      ],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-21",
+      "statement": "化合物 X 可改善所有糖尿病并发症。",
+      "subject": "化合物 X",
+      "predicate": "inhibits",
+      "object": "糖尿病并发症（所有类型）",
+      "conditions": [
+        "所有糖尿病并发症"
+      ],
+      "evidence": {
+        "fragment": "X reduced albuminuria in diabetic mice.",
+        "quote": true,
+        "evidence_type": "indirect",
+        "inference_path": "证据仅覆盖蛋白尿（肾脏并发症）一项终点，不足以支持「所有并发症」的泛化。",
+        "minimal_sufficient": false,
+        "note": "断言过宽：单器官终点被泛化为所有并发症。"
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": "Results 6.1",
+        "paragraph": 2,
+        "pages": [
+          16
+        ],
+        "ocr": false
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "low",
+        "basis": "indirect_inference",
+        "explanation": "仅单器官终点，泛化证据不足。"
+      },
+      "status": "uncertain",
+      "quality_flags": [
+        "over_broad",
+        "insufficient_evidence",
+        "indirect_inference"
+      ],
+      "claim_type": "empirical"
+    },
+    {
+      "id": "A-22",
+      "statement": "化合物 X 在人体内的长期安全性已获监管批准。",
+      "subject": "化合物 X 人体长期安全性",
+      "predicate": "has_property",
+      "object": "已获监管批准",
+      "evidence": {
+        "fragment": null,
+        "quote": false,
+        "evidence_type": null,
+        "inference_path": null,
+        "minimal_sufficient": false,
+        "note": "给定材料为体外/动物实验预印本，不含人体批准信息。"
+      },
+      "evidence_locator": {
+        "source_file": "paper.pdf",
+        "section": null,
+        "paragraph": null,
+        "sentence": null,
+        "pages": [],
+        "ocr": false,
+        "note": "材料不含该信息。"
+      },
+      "source_metadata": {
+        "paper_id": "demo-2024-001",
+        "title": "示例论文：化合物 X 对靶点 Y 的效应与机制研究（合成样例，非真实文献）",
+        "authors": [
+          "示例作者甲",
+          "示例作者乙"
+        ],
+        "year": 2024,
+        "version": "预印本 v1（合成样例）",
+        "doi": "10.0000/example.nanopub.2024"
+      },
+      "confidence_basis": {
+        "level": "low",
+        "basis": null,
+        "explanation": "超出材料范围，无支撑依据。"
+      },
+      "status": "out_of_scope",
+      "quality_flags": [
+        "insufficient_evidence"
+      ],
+      "claim_type": "empirical"
+    }
+  ]
+}

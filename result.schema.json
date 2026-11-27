@@ -1,0 +1,83 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:nanopub:result:0.3.0",
+  "title": "NanopublicationResult",
+  "description": "result.json 信封。完整断言唯一权威来源是 assertions_file；assertions 与 output_contract 的 claims 是由 scripts/assemble_result.py 生成的 ID 或完整对象视图。默认使用 ID 以控制 token；仅平台明确要求对象数组时生成对象视图。Schema 使用 URN $id 且完全自包含，无外部相对 $ref。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["case_id", "assertions_file", "assertions", "status", "sources", "uncertainty", "change_records"],
+  "properties": {
+    "case_id": { "type": "string", "minLength": 1 },
+    "assertions_file": { "type": "string", "minLength": 1, "description": "相对 result.json 的唯一权威断言数组文件，推荐 assertions.json。" },
+    "assertions_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$", "description": "权威 assertions_file 原始字节的 SHA-256；由组装器写入并由校验器复核。" },
+    "view_generator": { "type": "string", "enum": ["scripts/assemble_result.py"], "description": "对象视图必须由此组装器生成，防止模型手工双写漂移。" },
+    "assertions": {
+      "type": "array",
+      "items": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "object" }] },
+      "uniqueItems": true,
+      "description": "默认为断言 ID；平台明确要求完整对象时可由组装器生成。两种视图均须与 assertions_file 完全一致，对象内容校验由脚本执行。"
+    },
+    "claims": {
+      "type": "array",
+      "items": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "object" }] },
+      "uniqueItems": true,
+      "description": "仅 output_contract 要求时生成；与权威文件同序同内容。不得由模型另行编写。"
+    },
+    "status": { "type": "string", "enum": ["success", "partial", "undetermined", "refused"] },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["source_file"],
+        "properties": {
+          "source_file": { "type": "string", "minLength": 1 },
+          "source_type": { "type": "string" },
+          "locator": { "type": "string" },
+          "page_count": { "type": ["integer", "null"], "minimum": 1 },
+          "text_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$" },
+          "paragraph_index": { "type": ["string", "null"] },
+          "table_index": { "type": ["string", "null"] },
+          "note": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "coverage": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "description": "正式覆盖清单：已读章节/页/表与跳过范围及原因。",
+      "properties": {
+        "included": { "type": "array", "items": { "type": "string" } },
+        "excluded": { "type": "array", "items": { "type": "string" } },
+        "complete": { "type": "boolean" }
+      }
+    },
+    "uncertainty": { "type": "array", "items": { "type": "string" } },
+    "change_records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["action", "reason"],
+        "properties": {
+          "assertion_id": { "type": ["string", "null"] },
+          "action": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 },
+          "before": { "type": ["string", "null"] },
+          "after": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "note": { "type": ["string", "null"] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "success" } }, "required": ["status"] },
+      "then": { "properties": { "assertions": { "minItems": 1 }, "sources": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "partial" } }, "required": ["status"] },
+      "then": { "anyOf": [{ "properties": { "uncertainty": { "minItems": 1 } } }, { "properties": { "note": { "type": "string", "minLength": 1 } }, "required": ["note"] }] }
+    }
+  ]
+}

@@ -1,0 +1,321 @@
+{
+  "vocab_version": "0.3.0",
+  "title": "Nanopublication 断言拆解受控词表",
+  "description": "14 个高频首选 predicate 用于快速决策，其余 16 个保留为低频/领域扩展；闭合枚举与旧字段映射保持兼容。取值与校验以本文件为准。",
+  "preferred_predicates": ["has_value", "measured_by", "greater_than", "less_than", "equal_to", "correlates_with", "associated_with", "causes", "inhibits", "activates", "requires", "is_a", "part_of", "reported_in"],
+  "compatibility_mappings": {
+    "provenance.claim_type": "顶层必填 claim_type；仅旧数据缺省时迁移为 empirical，观点必须 author_opinion",
+    "evidence.fragment": "evidence.raw_fragment 的兼容别名；同时出现时逐字相同",
+    "result.claims": "由 scripts/assemble_result.py 从唯一权威 assertions_file 生成的 ID 或对象视图，不是第二份手工来源",
+    "requires": "旧版若按 object 需要 subject 写入，必须交换 subject/object 并记录 change_record；统一为 subject 需要 object"
+  },
+  "predicates": [
+    {
+      "id": "is_a",
+      "group": "classification",
+      "label_zh": "属于/是…的一种",
+      "label_en": "is a",
+      "definition_zh": "subject 是 object 的实例、子类或一种类型。",
+      "example_zh": "二甲双胍是双胍类降糖药。"
+    },
+    {
+      "id": "part_of",
+      "group": "classification",
+      "label_zh": "是…的组成部分",
+      "label_en": "part of",
+      "definition_zh": "subject 是 object 的一个组成部分或子结构。",
+      "example_zh": "该结构域是蛋白 Y 的催化核心的一部分。"
+    },
+    {
+      "id": "composed_of",
+      "group": "classification",
+      "label_zh": "由…构成",
+      "label_en": "composed of",
+      "definition_zh": "subject 由 object 构成（组成方向与 part_of 相反）。",
+      "example_zh": "该复合物由三个亚基构成。"
+    },
+    {
+      "id": "has_property",
+      "group": "classification",
+      "label_zh": "具有…性质",
+      "label_en": "has property",
+      "definition_zh": "subject 具有 object 所描述的性质、特征或属性；当无法匹配更具体的受控关系时的兜底关系。",
+      "example_zh": "该材料在室温下具有超导性。"
+    },
+    {
+      "id": "has_role",
+      "group": "classification",
+      "label_zh": "承担…角色",
+      "label_en": "has role",
+      "definition_zh": "subject 在特定情境中承担 object 描述的功能或角色。",
+      "example_zh": "该蛋白在信号通路中起支架蛋白的作用。"
+    },
+    {
+      "id": "exists",
+      "group": "existence",
+      "label_zh": "存在",
+      "label_en": "exists",
+      "definition_zh": "subject（实体、现象、差异或效应）被报告存在或可检出。",
+      "example_zh": "两组之间存在统计学显著差异。"
+    },
+    {
+      "id": "identified_as",
+      "group": "existence",
+      "label_zh": "被鉴定/识别为",
+      "label_en": "identified as",
+      "definition_zh": "subject 被鉴定、识别或确定为 object。",
+      "example_zh": "该菌株被鉴定为大肠杆菌 O157:H7。"
+    },
+    {
+      "id": "expresses",
+      "group": "existence",
+      "label_zh": "表达",
+      "label_en": "expresses",
+      "definition_zh": "subject（基因、细胞或组织）表达 object（分子或标志物）。",
+      "example_zh": "肿瘤组织高表达 PD-L1。"
+    },
+    {
+      "id": "greater_than",
+      "group": "comparison",
+      "label_zh": "大于/高于",
+      "label_en": "greater than",
+      "definition_zh": "subject 在 object 所述维度上大于或高于对照/基线。",
+      "example_zh": "干预组的有效率高于安慰剂组。"
+    },
+    {
+      "id": "less_than",
+      "group": "comparison",
+      "label_zh": "小于/低于",
+      "label_en": "less than",
+      "definition_zh": "subject 在 object 所述维度上小于或低于对照/基线。",
+      "example_zh": "治疗组的不良事件发生率低于对照组。"
+    },
+    {
+      "id": "equal_to",
+      "group": "comparison",
+      "label_zh": "相等/无显著差异",
+      "label_en": "equal to",
+      "definition_zh": "subject 与 object 在所述维度上相等或无统计学显著差异。",
+      "example_zh": "两组 28 天死亡率无显著差异。"
+    },
+    {
+      "id": "different_from",
+      "group": "comparison",
+      "label_zh": "与…存在差异",
+      "label_en": "different from",
+      "definition_zh": "subject 与 object 在所述维度上存在差异（未指明方向）。",
+      "example_zh": "两种培养条件下的生长曲线存在差异。"
+    },
+    {
+      "id": "similar_to",
+      "group": "comparison",
+      "label_zh": "与…相似",
+      "label_en": "similar to",
+      "definition_zh": "subject 与 object 在所述维度上相似。",
+      "example_zh": "新算法的精度与基准方法相近。"
+    },
+    {
+      "id": "correlates_with",
+      "group": "association",
+      "label_zh": "与…相关",
+      "label_en": "correlates with",
+      "definition_zh": "subject 与 object 之间存在相关（仅统计相关，不声称因果）。",
+      "example_zh": "血清标志物水平与疾病严重程度正相关。",
+      "note": "仅用于相关关系；因果方向用 causes/inhibits/activates/mediates。"
+    },
+    {
+      "id": "associated_with",
+      "group": "association",
+      "label_zh": "与…存在关联",
+      "label_en": "associated with",
+      "definition_zh": "subject 与 object 存在统计关联或共现，未限定为线性相关。",
+      "example_zh": "该基因型与患病风险相关。"
+    },
+    {
+      "id": "causes",
+      "group": "causal",
+      "label_zh": "导致/促进/增加",
+      "label_en": "causes",
+      "definition_zh": "subject 导致、促进或增加 object；有因果方向性陈述。",
+      "example_zh": "抑制该激酶导致肿瘤生长减缓。"
+    },
+    {
+      "id": "inhibits",
+      "group": "causal",
+      "label_zh": "抑制/降低/减少",
+      "label_en": "inhibits",
+      "definition_zh": "subject 抑制、降低或减少 object（负向因果）。",
+      "example_zh": "药物 X 抑制靶点 Y 的活性。"
+    },
+    {
+      "id": "activates",
+      "group": "causal",
+      "label_zh": "激活/上调",
+      "label_en": "activates",
+      "definition_zh": "subject 激活或上调 object（正向因果）。",
+      "example_zh": "配体结合激活下游受体。"
+    },
+    {
+      "id": "mediates",
+      "group": "causal",
+      "label_zh": "中介",
+      "label_en": "mediates",
+      "definition_zh": "subject 在第三方因素与 object 的效应之间起中介作用。",
+      "example_zh": "氧化应激中介了高糖对血管内皮细胞的损伤。",
+      "note": "mediation 通常需要中介分析证据；否则降级为 associated_with。"
+    },
+    {
+      "id": "predicts",
+      "group": "causal",
+      "label_zh": "预测/预示",
+      "label_en": "predicts",
+      "definition_zh": "subject 预测或预示 object 的发生或数值。",
+      "example_zh": "基线生物标志物预测治疗后复发风险。"
+    },
+    {
+      "id": "requires",
+      "group": "causal",
+      "label_zh": "需要/依赖",
+      "label_en": "requires",
+      "definition_zh": "subject 的发生、成立或完成需要 object 的存在、参与或条件；方向固定为『subject 需要 object』。",
+      "example_zh": "该反应（subject）需要 ATP（object）提供能量。",
+      "note": "方向判据：『X 需要 Y』写 X—requires→Y；不要按被动语态倒换。『ATP 是该反应所需条件』仍写 反应—requires→ATP。反例：『ATP 驱动该反应』若原文强调因果作用，应写 ATP—activates→反应，而不是 requires。"
+    },
+    {
+      "id": "has_value",
+      "group": "quantity",
+      "label_zh": "测量值为",
+      "label_en": "has value",
+      "definition_zh": "subject 的明确测量值、估计值、计数或效应量为 object；object 必须含数值及适用单位/分母/区间。仅表达『一个量是多少』，不承载比较、方向、因果或方法。",
+      "example_zh": "干预组 HbA1c 平均变化为 -1.2 个百分点（95% CI 0.8–1.6）。",
+      "note": "先问是否已有更具体关系：A 高于/低于 B 用 greater_than/less_than；X 降低/导致 Y 用 inhibits/causes；由 ELISA 测量用 measured_by；仅有相关用 correlates_with；无显著差异用 equal_to。禁止把『显著改善』『训练更好』『由某法测得』等定性/比较/方法命题笼统塞给 has_value。复合句先拆，再对每个量使用 has_value。"
+    },
+    {
+      "id": "measured_by",
+      "group": "quantity",
+      "label_zh": "由…测得",
+      "label_en": "measured by",
+      "definition_zh": "subject 由 object 所述方法、工具或设备测量得到。",
+      "example_zh": "蛋白浓度由 ELISA 测得。"
+    },
+    {
+      "id": "observed_in",
+      "group": "quantity",
+      "label_zh": "在…中观察到",
+      "label_en": "observed in",
+      "definition_zh": "subject 在 object（模型、条件、人群、物种）中被观察到。",
+      "example_zh": "该效应在糖尿病小鼠模型中观察到。"
+    },
+    {
+      "id": "precedes",
+      "group": "temporal",
+      "label_zh": "先于",
+      "label_en": "precedes",
+      "definition_zh": "subject 在时间上先于 object 发生。",
+      "example_zh": "基因表达上调先于表型变化。"
+    },
+    {
+      "id": "follows",
+      "group": "temporal",
+      "label_zh": "后于",
+      "label_en": "follows",
+      "definition_zh": "subject 在时间上后于 object 发生。",
+      "example_zh": "症状缓解出现在给药后 48 小时。"
+    },
+    {
+      "id": "occurs_during",
+      "group": "temporal",
+      "label_zh": "发生在…期间",
+      "label_en": "occurs during",
+      "definition_zh": "subject 发生在 object 所述阶段或过程期间。",
+      "example_zh": "细胞凋亡发生在 G1 期。"
+    },
+    {
+      "id": "converts_to",
+      "group": "temporal",
+      "label_zh": "转化为",
+      "label_en": "converts to",
+      "definition_zh": "subject 经过程转化为 object。",
+      "example_zh": "前体药物在体内转化为活性代谢物。"
+    },
+    {
+      "id": "reported_in",
+      "group": "provenance",
+      "label_zh": "报告于",
+      "label_en": "reported in",
+      "definition_zh": "subject（结论或数据）被报告、陈述于 object（文献、章节或材料）。",
+      "example_zh": "该结论报告于论文讨论部分。",
+      "note": "用于作者声称类断言；真正的科学主张优先使用其他关系。"
+    },
+    {
+      "id": "derived_from",
+      "group": "provenance",
+      "label_zh": "源自/推导自",
+      "label_en": "derived from",
+      "definition_zh": "subject 由 object 推导、计算或来源而来。",
+      "example_zh": "风险比由 Cox 回归估计。"
+    }
+  ],
+  "claim_types": [
+    { "id": "empirical", "definition_zh": "由论文数据、实验、观察或分析直接支持的实证断言；新结果必须显式填写，仅旧数据迁移时可缺省补此值。" },
+    { "id": "author_opinion", "definition_zh": "作者的观点、评价、立场或倡议；即使无实验数据也须与 empirical 区分，观点文不得伪装成实证事实。" },
+    { "id": "definition", "definition_zh": "术语、分类或概念的定义性断言。" },
+    { "id": "corollary", "definition_zh": "由一条或多条前提经显式推理得到的推论，通常 evidence_type=indirect。" },
+    { "id": "hypothesis", "definition_zh": "尚待检验的假说、预测或可能性主张，不得标成已被数据证明。" }
+  ],
+  "evidence_types": [
+    {
+      "id": "direct",
+      "definition_zh": "直接证据：证据片段直接陈述该断言或与其语义等价的同义表述，无需推理跳跃即可判定断言真假。"
+    },
+    {
+      "id": "indirect",
+      "definition_zh": "间接推论：证据片段陈述的是底层数据或相邻命题，断言由一条或多条片段经显式推理链得出；必须填写 inference_path。"
+    }
+  ],
+  "confidence_levels": [
+    { "id": "high", "definition_zh": "证据为原文直接陈述且数值/主体/方向一致，无歧义。" },
+    { "id": "medium", "definition_zh": "证据直接但为复述、或数值需换算、或证据为间接推论但推理链短且明确。" },
+    { "id": "low", "definition_zh": "证据缺失、部分支持、跨图表拼接、OCR 不确定或推理链较长。" }
+  ],
+  "confidence_bases": [
+    { "id": "direct_quote", "definition_zh": "证据片段为原文直接引用，与断言语义一致。" },
+    { "id": "direct_paraphrase", "definition_zh": "statement 是原文的同义改写；raw 证据仍须回链原文，quote=false 不得用于伪造片段。" },
+    { "id": "indirect_inference", "definition_zh": "断言由证据经推理链得出，非原文直接陈述。" },
+    { "id": "figure_extraction", "definition_zh": "证据来自图表的数据点、曲线、标注或图例。" },
+    { "id": "table_extraction", "definition_zh": "证据来自表格单元格或行/列汇总。" },
+    { "id": "author_stated", "definition_zh": "证据为作者在摘要/结论中的明确声称（用于 reported_in 类断言）。" },
+    { "id": "multiple_consistent", "definition_zh": "多处证据一致支持同一断言。" }
+  ],
+  "confidence_bases_note": "basis 为 null 表示无支撑依据（status=unverified/out_of_scope 时使用）。",
+  "assertion_statuses": [
+    { "id": "verified", "definition_zh": "断言与证据一致，可判定为真（相对原文）。" },
+    { "id": "unverified", "definition_zh": "未找到支撑片段，无法相对原文判定；不补造证据。" },
+    { "id": "conflict", "definition_zh": "断言与证据或材料内部表述冲突。" },
+    { "id": "uncertain", "definition_zh": "证据部分支持或不足以判定（含 OCR 不确定、跨图表拼接）。" },
+    { "id": "out_of_scope", "definition_zh": "断言超出给定材料范围，材料不含相关信息。" }
+  ],
+  "result_statuses": [
+    { "id": "success", "definition_zh": "全部关键断言完成抽取、证据绑定与校验，输出完整。" },
+    { "id": "partial", "definition_zh": "部分完成；需在 uncertainty/change_records 说明局限。" },
+    { "id": "undetermined", "definition_zh": "因材料缺失、无法访问或无法解析而无法判断。" },
+    { "id": "refused", "definition_zh": "因合规或边界原因拒绝作答；需说明原因。" }
+  ],
+  "quality_flags": [
+    { "id": "over_broad", "definition_zh": "断言过宽：含多个命题、缺范围限定或泛化超出论文样本。" },
+    { "id": "under_specified", "definition_zh": "条件/范围/单位缺失，导致断言不可判定。" },
+    { "id": "insufficient_evidence", "definition_zh": "证据不足以支撑断言（片段不含主体/对象/数值或过于模糊）。" },
+    { "id": "subject_confusion", "definition_zh": "主体混淆：主宾颠倒、实体张冠李戴或代词未消解。" },
+    { "id": "wrong_relation", "definition_zh": "关系类型错误：如把相关写成因果、把中介写成直接作用。" },
+    { "id": "missing_source", "definition_zh": "来源缺失：source_metadata 关键字段为空且未标注 unknown。" },
+    { "id": "missing_locator", "definition_zh": "证据位置缺失：evidence_locator 无法回到原文位置。" },
+    { "id": "conflict_evidence", "definition_zh": "断言与证据冲突（status 应为 conflict）。" },
+    { "id": "ocr_uncertain", "definition_zh": "证据来自 OCR 且识别不确定（evidence_locator.ocr=true）。" },
+    { "id": "merged", "definition_zh": "该断言由多条重复断言合并而来（保留全部 evidence_locator）。" },
+    { "id": "cross_figure", "definition_zh": "证据跨图表/跨段落拼接（使用 additional_fragments/additional_locators）。" },
+    { "id": "indirect_inference", "definition_zh": "断言为间接推论（evidence_type=indirect）。" },
+    { "id": "text_layer_corruption", "definition_zh": "文本层符号腐蚀；raw/rendered 分存，附 normalization_note、raw 哈希与可审计 render_evidence。" },
+    { "id": "table_binding_uncertain", "definition_zh": "表格行/列/表头/单元格无法可靠绑定；status 不得为 verified。" },
+    { "id": "source_unavailable", "definition_zh": "无可回链原文或段落索引；status 只能 unverified，不得 verified/conflict/uncertain。" }
+  ]
+}
