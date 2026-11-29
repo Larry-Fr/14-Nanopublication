@@ -20,14 +20,16 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 import re
 import sys
 import unicodedata
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from difflib import SequenceMatcher
 from pathlib import Path
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 PREDICATES = {
     "is_a", "part_of", "composed_of", "has_property", "has_role",
@@ -148,6 +150,12 @@ def validate_hash_file(record, path_key, hash_key, base_dir, tag, errors, warnin
         emit(errors, warnings, "error", "E_RENDER_EVIDENCE_HASH_MISMATCH", f"{tag}.{path_key}: 文件 SHA-256 与声明不一致")
 
 
+def valid_bbox(value):
+    return (isinstance(value, list) and len(value) == 4
+            and all(type(x) in (int, float) and math.isfinite(x) for x in value)
+            and value[0] < value[2] and value[1] < value[3])
+
+
 def validate_render_evidence(ev, locator, base_dir, tag, errors, warnings, structure_only=False):
     claimed = ev.get("rendering_verified") is True
     evidence = ev.get("render_evidence")
@@ -170,10 +178,8 @@ def validate_render_evidence(ev, locator, base_dir, tag, errors, warnings, struc
         if pages and page not in pages:
             emit(errors, warnings, "error", "E_RENDER_EVIDENCE_PAGE", f"{tag}.render_evidence.page={page} 不在 locator.pages 中")
     bbox = evidence.get("bbox")
-    if (not isinstance(bbox, list) or len(bbox) != 4
-            or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in bbox)
-            or bbox[0] >= bbox[2] or bbox[1] >= bbox[3]):
-        emit(errors, warnings, "error", "E_RENDER_EVIDENCE_BBOX", f"{tag}.render_evidence.bbox: 必须为 [x0,y0,x1,y1] 且面积大于 0")
+    if not valid_bbox(bbox):
+        emit(errors, warnings, "error", "E_RENDER_EVIDENCE_BBOX", f"{tag}.render_evidence.bbox: 必须为四个有限数 [x0,y0,x1,y1] 且面积大于 0")
     if not valid_timestamp(evidence.get("rendered_at")):
         emit(errors, warnings, "error", "E_RENDER_EVIDENCE_TIME", f"{tag}.render_evidence.rendered_at: 必须为含时区的 ISO 8601 时间")
     if not structure_only:
@@ -191,12 +197,25 @@ def suspect_text_layer_corruption(raw):
         return False
     if "\ufffd" in raw or any(ord(ch) < 32 and ch not in "\n\r\t" for ch in raw):
         return True
-    # PLoS 等 PDF 中常见的 p<0.03 → p ,0.03 文本层腐蚀；不匹配欧洲写法 p,05。
-    return re.search(r"(?i)\bp\s*,\s*\d+\.\d+", raw) is not None
+    # 高置信度 PLoS 腐蚀：p<0.03→p ,0.03；∼14%→,14%；∼8.7→,8.7。
+    if re.search(r"(?i)\bp\s*,\s*\d+\.\d+", raw):
+        return True
+    if re.search(r"(?<![\d.,]),\s*\d+(?:\.\d+)?\s*%", raw):
+        return True
+    if re.search(r"(?<![\d.,]),\s*\d+\.\d+", raw):
+        return True
+    # 某些 PDF 将 ±811 SD 腐蚀为 6811 SD；普通整数仍不据此自动改写。
+    if re.search(r"(?i)\b\d{3,}\s*(?:SD|SE)\b", raw):
+        return True
+    return False
+
+
+def reject_json_constant(value):
+    raise ValueError(f"JSON 不允许非有限数值 {value}")
 
 
 def read_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return json.loads(Path(path).read_text(encoding="utf-8"), parse_constant=reject_json_constant)
 
 
 def _page_number(obj, fallback):
@@ -235,10 +254,12 @@ def _paragraphs(obj, page):
 
 
 class SourceDocument:
-    def __init__(self, alias, pages, paragraphs=None):
+    def __init__(self, alias, pages, paragraphs=None, provenance=None, sentences=None):
         self.alias = alias
         self.pages = pages
         self.paragraphs = paragraphs or {}
+        self.provenance = provenance or {}
+        self.sentences = sentences or {}
 
     @classmethod
     def from_path(cls, spec, fallback_alias):
@@ -249,7 +270,7 @@ class SourceDocument:
         except Exception as exc:
             raise ValueError(f"无法读取原文索引 {path}: {exc}") from exc
         try:
-            data = json.loads(raw)
+            data = json.loads(raw, parse_constant=reject_json_constant)
         except json.JSONDecodeError:
             data = raw
         pages, paragraphs = parse_pages(data)
@@ -258,7 +279,66 @@ class SourceDocument:
         declared_alias = data.get("source_file") if isinstance(data, dict) else None
         if declared_alias is not None and (not isinstance(declared_alias, str) or not declared_alias.strip()):
             raise ValueError(f"原文索引 source_file 必须是非空字符串: {path}")
-        return cls(alias or declared_alias or fallback_alias, pages, paragraphs)
+        provenance = source_provenance(data)
+        return cls(alias or declared_alias or fallback_alias, pages, paragraphs, provenance, parse_sentence_index(data))
+
+
+def parse_sentence_index(data):
+    """读取 paragraphs[].sentences 的结构化句索引；(page,paragraph,sentence)→text。"""
+    result = {}
+    raw_pages = data.get("pages") if isinstance(data, dict) else data
+    if not isinstance(raw_pages, list):
+        return result
+    for page_position, page_item in enumerate(raw_pages, 1):
+        if not isinstance(page_item, dict):
+            continue
+        page = _page_number(page_item, page_position)
+        paragraphs = page_item.get("paragraphs")
+        if not isinstance(paragraphs, list):
+            continue
+        for paragraph_position, paragraph in enumerate(paragraphs, 1):
+            if not isinstance(paragraph, dict):
+                continue
+            paragraph_id = paragraph.get("paragraph", paragraph.get("index", paragraph_position))
+            sentences = paragraph.get("sentences")
+            if type(paragraph_id) is not int or not isinstance(sentences, list):
+                continue
+            for sentence_position, sentence in enumerate(sentences, 1):
+                sentence_id = sentence_position
+                text = sentence
+                if isinstance(sentence, dict):
+                    sentence_id = sentence.get("sentence", sentence.get("index", sentence_position))
+                    text = sentence.get("text", sentence.get("content"))
+                if type(sentence_id) is int and isinstance(text, str):
+                    result[(page, paragraph_id, sentence_id)] = text
+    return result
+
+
+def source_provenance(data):
+    """读取 pages.json 的 PDF 身份与逻辑页→物理页映射；不据此推断语义正确。"""
+    if not isinstance(data, dict):
+        return {}
+    provenance = {key: data.get(key) for key in ("pdf_sha256", "pdf_page_count", "page_offset") if key in data}
+    page_map = {}
+    raw_pages = data.get("pages")
+    if isinstance(raw_pages, list):
+        offset = data.get("page_offset")
+        for index, item in enumerate(raw_pages, 1):
+            logical = _page_number(item, index) if isinstance(item, dict) else index
+            physical = item.get("pdf_page") if isinstance(item, dict) else None
+            if isinstance(item, dict) and type(physical) is not int and type(item.get("pdf_page_index")) is int:
+                physical = item["pdf_page_index"] + 1
+            if type(physical) is not int and type(offset) is int:
+                physical = logical + offset
+            if type(physical) is int:
+                page_map[logical] = physical
+    elif type(data.get("page_offset")) is int:
+        for key in data:
+            if str(key).isdigit():
+                logical = int(key)
+                page_map[logical] = logical + data["page_offset"]
+    provenance["page_map"] = page_map
+    return provenance
 
 
 def parse_pages(data):
@@ -316,12 +396,54 @@ class SourceRegistry:
         return self.docs.get(source_file)
 
 
+class PdfDocument:
+    def __init__(self, alias, path, sha256, page_count):
+        self.alias = alias
+        self.path = Path(path)
+        self.sha256 = sha256
+        self.page_count = page_count
+
+    @classmethod
+    def from_path(cls, spec):
+        alias, path = split_binding(spec, "paper.pdf")
+        p = Path(path)
+        try:
+            digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError as exc:
+            raise ValueError(f"无法读取 PDF {p}: {exc}") from exc
+        try:
+            import fitz
+        except ImportError as exc:
+            raise RuntimeError("--pdf 页数/页面认证需要可选依赖 PyMuPDF；请安装 pymupdf") from exc
+        try:
+            with fitz.open(p) as document:
+                count = len(document)
+        except Exception as exc:
+            raise ValueError(f"无法打开 PDF {p}: {exc}") from exc
+        return cls(alias, p, digest, count)
+
+
+class PdfRegistry:
+    def __init__(self, specs):
+        self.docs = {}
+        for spec in specs or []:
+            doc = PdfDocument.from_path(spec)
+            if doc.alias in self.docs:
+                raise ValueError(f"PDF source_file 重复绑定: {doc.alias}")
+            self.docs[doc.alias] = doc
+
+    def get(self, source_file):
+        return self.docs.get(source_file)
+
+
 class TableRegistry:
     def __init__(self, specs):
         self.cells = {}
         self.anchors = {}
+        self.provenance = {}
         self.any = False
         self._duplicate_warned = set()
+        self._duplicate_value_warned = set()
         for spec in specs or []:
             alias, path = split_binding(spec, "paper.pdf")
             data = read_json(path)
@@ -329,6 +451,9 @@ class TableRegistry:
             if declared is not None and (not isinstance(declared, str) or not declared.strip()):
                 raise ValueError(f"表格索引 source_file 必须是非空字符串: {path}")
             alias = declared or alias
+            if isinstance(data, dict):
+                self.provenance[alias] = {key: data.get(key) for key in
+                                          ("pdf_sha256", "pdf_page_count", "page_provenance") if key in data}
             flattened = flatten_table_cells(data)
             self.cells.setdefault(alias, []).extend(flattened)
             self.anchors.setdefault(alias, []).extend(flatten_table_anchors(data))
@@ -344,10 +469,10 @@ class TableRegistry:
                 return item
         return None
 
-    def row_key_is_ambiguous(self, source_file, table_id, pages, row_key):
+    def row_key_is_ambiguous(self, source_file, table_id, pages, row_key, source_map=None):
         rows = set()
         for cell in self.for_source(source_file):
-            if pages and cell.get("page") not in pages:
+            if not table_cell_matches_pages(cell, pages, source_map):
                 continue
             if norm_key(cell.get("table_id")) != norm_key(table_id) or norm_key(cell.get("row_key")) != norm_key(row_key):
                 continue
@@ -374,6 +499,30 @@ class TableRegistry:
                      f"表格索引 {source_file}: (table_id,page,row_path,header_path) 重复且指向不同单元格: {key}")
             else:
                 seen[key] = location
+    def emit_duplicate_value_warnings(self, source_file, errors, warnings):
+        """同一物理行的显著重复值可能来自同步错列；仅作人工复核信号。"""
+        rows = {}
+        for cell in self.for_source(source_file):
+            offset = cell.get("offset") if isinstance(cell.get("offset"), dict) else {}
+            row = offset.get("row")
+            value = norm_text(cell.get("cell_text"))
+            if type(row) is not int or len(value) < 4 or not re.search(r"[A-Za-z0-9]", value):
+                continue
+            column = offset.get("column")
+            if type(column) is not int:
+                emit(errors, warnings, "warning", "W_TABLE_INDEX_SHAPE",
+                     f"表格索引 {source_file}: {cell.get('table_id')} 的 offset.column 非法: {column!r}")
+                continue
+            key = (norm_key(cell.get("table_id")), cell.get("page"), row, value.casefold())
+            rows.setdefault(key, set()).add(column)
+        for key, columns in rows.items():
+            warning_key = (source_file,) + key
+            warned = getattr(self, "_duplicate_value_warned", set())
+            if len(columns) > 1 and warning_key not in warned:
+                warned.add(warning_key)
+                self._duplicate_value_warned = warned
+                emit(errors, warnings, "warning", "W_TABLE_DUPLICATE_VALUE",
+                     f"表格索引 {source_file}: {key[:3]} 的值 {key[3]!r} 重复出现于列 {sorted(columns)}；可能是合法重复，也可能是同步错列，须对照 PDF")
 
 
 def flatten_table_cells(data):
@@ -399,12 +548,22 @@ def flatten_table_cells(data):
     return result
 
 
+def normalize_table_anchor(anchor):
+    item = copy.deepcopy(anchor)
+    anchor_id, alias = item.get("anchor_id"), item.get("table_anchor_id")
+    if anchor_id is None and alias is not None:
+        item["anchor_id"] = alias
+    elif anchor_id is not None and alias is not None and norm_key(anchor_id) != norm_key(alias):
+        raise ValueError(f"表格锚 anchor_id 与 table_anchor_id 冲突: {anchor_id!r} != {alias!r}")
+    return item
+
+
 def flatten_table_anchors(data):
     if not isinstance(data, dict):
         return []
     anchors = data.get("anchors")
     if isinstance(anchors, list):
-        return [copy.deepcopy(x) for x in anchors if isinstance(x, dict)]
+        return [normalize_table_anchor(x) for x in anchors if isinstance(x, dict)]
     result = []
     tables = data.get("tables")
     if isinstance(tables, list):
@@ -413,7 +572,7 @@ def flatten_table_anchors(data):
                 continue
             for anchor in table.get("anchors", []):
                 if isinstance(anchor, dict):
-                    item = copy.deepcopy(anchor)
+                    item = normalize_table_anchor(anchor)
                     for key in ("table_id", "page"):
                         item.setdefault(key, table.get(key))
                     result.append(item)
@@ -445,13 +604,17 @@ def page_values(locator):
 
 
 def number_tokens(text):
+    text = text or ""
     tokens = []
-    for match in NUMBER_RE.finditer(text or ""):
+    for match in NUMBER_RE.finditer(text):
         token = match.group(0)
-        prefix = (text or "")[:match.start()].rstrip()
-        suffix = (text or "")[match.end():]
+        prefix = text[:match.start()].rstrip()
+        suffix = text[match.end():]
         # 疾病/型号命名（如“2 型糖尿病”）不是独立测量值。
         if re.match(r"^\s*型", suffix):
+            continue
+        # 断言交叉引用（D-01/A-99）不是测量值；单字符减法式 x-1 不在此排除。
+        if re.search(r"[A-Za-z]+-$", prefix) and re.fullmatch(r"\d{2,}", token):
             continue
         # 章节/图表编号与出版年不是数据值锚。
         if re.search(r"(?:Table|Figure|Fig\.?|Section|Page|表|图|第)\s*$", prefix, re.I):
@@ -459,6 +622,9 @@ def number_tokens(text):
         if re.fullmatch(r"(?:19|20)\d{2}", token.lstrip("+-")):
             continue
         tokens.append(token)
+    # 仅为已检出的前导逗号腐蚀补数值锚；后续仍强制 rendered+render_evidence。
+    for match in re.finditer(r"(?<![\d.,]),\s*(\d+(?:\.\d+)?)(?=\s*%|\s+[A-Za-z])", text):
+        tokens.append(match.group(1))
     return tokens
 
 
@@ -526,13 +692,20 @@ def decimal_variants(token, number_locale="auto"):
     return {value, abs(value)}
 
 
-def missing_numbers(assertion, evidence_text):
+def missing_numbers(assertion, evidence_text="", condition_anchor_text="", anchor_groups=None):
     anchors = set()
     locator = assertion.get("evidence_locator") or {}
     locale = locator.get("number_locale", "auto") if isinstance(locator, dict) else "auto"
-    for token in number_tokens(evidence_text):
-        anchors.update(decimal_variants(token, locale))
-    # rendered_fragment 是规范化读法；即使 raw 声明 decimal_comma，也接受其中的 0.7。
+    if anchor_groups is None:
+        anchor_groups = [(evidence_text, locale)]
+        if condition_anchor_text:
+            anchor_groups.append((condition_anchor_text, locale))
+    for text, anchor_locale in anchor_groups:
+        if not isinstance(text, str):
+            continue
+        for token in number_tokens(text):
+            anchors.update(decimal_variants(token, anchor_locale))
+    # 兼容旧调用；新调用已在 anchor_groups 中按各定位分别加入 rendered。
     ev = assertion.get("evidence") or {}
     if isinstance(ev, dict) and ev.get("rendering_verified") is True and isinstance(ev.get("rendered_fragment"), str):
         for token in number_tokens(ev["rendered_fragment"]):
@@ -564,6 +737,32 @@ def evidence_anchor_text(ev):
     if ev.get("rendering_verified") is True and isinstance(ev.get("rendered_fragment"), str):
         pieces.append(ev["rendered_fragment"])
     return "\n".join(pieces)
+
+
+def assertion_numeric_anchor_groups(assertion):
+    """保留每段证据自己的 number_locale，避免跨断言/补充片段串用。"""
+    ev = assertion.get("evidence") or {}
+    loc = assertion.get("evidence_locator") or {}
+    if not isinstance(ev, dict):
+        return []
+    default_locale = loc.get("number_locale", "auto") if isinstance(loc, dict) else "auto"
+    groups = []
+    raw = evidence_raw(ev)
+    if isinstance(raw, str):
+        groups.append((raw, default_locale))
+    fragments = ev.get("additional_fragments")
+    locators = assertion.get("additional_locators")
+    if isinstance(fragments, list):
+        for index, fragment in enumerate(fragments):
+            if not isinstance(fragment, str):
+                continue
+            local_loc = locators[index] if isinstance(locators, list) and index < len(locators) else None
+            local_locale = (local_loc.get("number_locale", default_locale)
+                            if isinstance(local_loc, dict) else default_locale)
+            groups.append((fragment, local_locale))
+    if ev.get("rendering_verified") is True and isinstance(ev.get("rendered_fragment"), str):
+        groups.append((ev["rendered_fragment"], "auto"))
+    return groups
 
 
 def validate_offset(locator, raw_fragment, source, tag, errors, warnings):
@@ -624,6 +823,9 @@ def validate_quote_and_pages(a, source, tag, errors, warnings):
         emit(errors, warnings, "error", code,
              f"{tag}.evidence: raw_fragment/fragment 不是指定页原文子串（quote=false 也不能豁免源文锚定）")
     paragraph = loc.get("paragraph")
+    if a.get("status") == "verified" and source.paragraphs and paragraph is None:
+        emit(errors, warnings, "warning", "W_PARAGRAPH_MISSING",
+             f"{tag}.evidence_locator.paragraph: 原文索引含段落层级，但本断言未给段落；跨块句子须显式记录或说明")
     if type(paragraph) is int and source.paragraphs:
         matched_paragraphs = [text for (page, idx), text in source.paragraphs.items()
                               if idx == paragraph and (not pages or page in pages)]
@@ -633,6 +835,22 @@ def validate_quote_and_pages(a, source, tag, errors, warnings):
         elif not any(norm_text(raw) in norm_text(text) for text in matched_paragraphs):
             emit(errors, warnings, "error", "E_PARAGRAPH_MISMATCH",
                  f"{tag}.evidence: 引文不在声明的段落中")
+    sentence = loc.get("sentence")
+    sentences = getattr(source, "sentences", {})
+    if a.get("status") == "verified" and sentences and sentence is None:
+        emit(errors, warnings, "warning", "W_SENTENCE_MISSING",
+             f"{tag}.evidence_locator.sentence: 原文索引含句子层级，但本断言未给句序号")
+    if sentence is not None and sentences:
+        paragraph_id = loc.get("paragraph")
+        candidate_pages = pages or sorted({key[0] for key in sentences})
+        matched_sentences = [text for (page, para, idx), text in sentences.items()
+                             if page in candidate_pages and (paragraph_id is None or para == paragraph_id) and idx == sentence]
+        if not matched_sentences:
+            emit(errors, warnings, "error", "E_SENTENCE_NOT_FOUND",
+                 f"{tag}.evidence_locator.sentence: 找不到 pages={candidate_pages}, paragraph={paragraph_id}, sentence={sentence}")
+        elif not any(norm_text(raw) in norm_text(text) for text in matched_sentences):
+            emit(errors, warnings, "error", "E_SENTENCE_MISMATCH",
+                 f"{tag}.evidence: minimal/verified 引文不在声明句中；跨句证据应使用 additional_fragments")
 
 
 def validate_additional_evidence(a, sources, tag, errors, warnings, structure_only=False):
@@ -674,10 +892,29 @@ def validate_additional_evidence(a, sources, tag, errors, warnings, structure_on
         validate_offset(locator, fragment, source, local_tag, errors, warnings)
 
 
-def _table_cell_matches(binding, cell, pages):
+def declared_physical_page(item):
+    physical = item.get("physical_page") if isinstance(item, dict) else None
+    if type(physical) is int:
+        return physical
+    if isinstance(item, dict) and type(item.get("pdf_page_index")) is int:
+        return item["pdf_page_index"] + 1
+    return None
+
+
+def table_cell_matches_pages(cell, pages, source_map=None):
+    if not pages:
+        return True
+    physical = declared_physical_page(cell)
+    if physical is not None:
+        source_map = source_map or {}
+        return physical in [source_map.get(page, page) for page in pages]
+    return cell.get("page") in pages
+
+
+def _table_cell_matches(binding, cell, pages, source_map=None):
     if norm_key(binding.get("table_id")) != norm_key(cell.get("table_id")):
         return False
-    if pages and cell.get("page") not in pages:
+    if not table_cell_matches_pages(cell, pages, source_map):
         return False
     if norm_key(binding.get("row_key")) != norm_key(cell.get("row_key")):
         return False
@@ -708,20 +945,36 @@ def validate_table(a, table_registry, source, tag, errors, warnings, structure_o
     cb = a.get("confidence_basis") or {}
     if not isinstance(cb, dict):
         cb = {}
-    if cb.get("basis") != "table_extraction":
-        return
     loc = a.get("evidence_locator") or {}
     if not isinstance(loc, dict):
         loc = {}
-    ev = a.get("evidence") or {}
-    if not isinstance(ev, dict):
-        ev = {}
     binding = loc.get("table_binding")
+    statement_mentions_table = re.search(r"(?i)\bTable\s*\d+|表\s*\d+", str(a.get("statement") or "")) is not None
+    table_signal = (cb.get("basis") == "table_extraction" or bool(loc.get("table")) or binding is not None)
+    if not table_signal:
+        if statement_mentions_table:
+            ev = a.get("evidence") or {}
+            raw = evidence_raw(ev) if isinstance(ev, dict) else None
+            row_like = (isinstance(raw, str) and "\n" not in raw and len(number_tokens(raw)) >= 2
+                        and re.search(r"(?i)\bTable\s*\d+|表\s*\d+", str(loc.get("section") or "")))
+            if row_like and a.get("status") == "verified":
+                emit(errors, warnings, "error", "E_TABLE_BINDING_REQUIRED",
+                     f"{tag}: 单行表格数值证据必须有 table_binding；无法证明行列关系时降级 uncertain")
+            elif not re.search(r"(?i)footnote|脚注", str(loc.get("section") or "")):
+                emit(errors, warnings, "warning", "W_TABLE_BINDING_RECOMMENDED",
+                     f"{tag}: statement 提及表号但未绑定单元格；若只是表脚注/正文引用可说明，否则须人工复核")
+        return
     if not isinstance(binding, dict):
         severity = "error" if a.get("status") == "verified" else "warning"
         emit(errors, warnings, severity, "E_TABLE_BINDING_REQUIRED",
-             f"{tag}: table_extraction 必须有结构化 table_binding；无法定位时降级为 uncertain")
+             f"{tag}: 表格定位/表号引用必须有结构化 table_binding；改为 direct_quote 不能豁免，无法定位时降级 uncertain")
         return
+    if cb.get("basis") != "table_extraction":
+        emit(errors, warnings, "error", "E_TABLE_BASIS_MISMATCH",
+             f"{tag}: 使用 table/table_binding 时 confidence_basis.basis 必须为 table_extraction")
+    ev = a.get("evidence") or {}
+    if not isinstance(ev, dict):
+        ev = {}
     required = {"table_id", "row_key", "column_key", "header_path", "cell_text", "offset", "binding_note", "human_review_status"}
     missing = required - set(binding)
     if missing:
@@ -805,16 +1058,75 @@ def validate_table(a, table_registry, source, tag, errors, warnings, structure_o
             cells = table_registry.for_source(loc.get("source_file"))
             table_registry.emit_duplicate_warnings(loc.get("source_file"), errors, warnings)
             if row_path is None and table_registry.row_key_is_ambiguous(
-                    loc.get("source_file"), binding.get("table_id"), pages, binding.get("row_key")):
+                    loc.get("source_file"), binding.get("table_id"), pages, binding.get("row_key"),
+                    source.provenance.get("page_map", {})):
                 emit(errors, warnings, "error", "E_TABLE_ROW_PATH_REQUIRED",
                      f"{tag}.table_binding: row_key 在同表多行重复，必须提供根→叶 row_path 以区分同名行")
-            if not any(_table_cell_matches(binding, cell, pages) for cell in cells):
+            if not any(_table_cell_matches(binding, cell, pages, source.provenance.get("page_map", {})) for cell in cells):
                 emit(errors, warnings, "error", "E_TABLE_BINDING_MISMATCH",
                      f"{tag}: row_path/row_key × header_path × cell_text × offset 与表格索引不一致（疑似行/列错绑）")
+    if table_registry is not None and table_registry.any:
+        table_registry.emit_duplicate_value_warnings(loc.get("source_file"), errors, warnings)
+
+
+SEMANTIC_STOPWORDS = {
+    "the", "a", "an", "and", "or", "of", "in", "on", "for", "to", "from", "by",
+    "with", "without", "is", "are", "was", "were", "be", "been", "this", "that",
+    "these", "those", "than", "as", "at", "into", "their", "its", "our", "we",
+    "study", "studies", "result", "results", "value", "values", "figure", "table",
+}
+
+
+def content_tokens(value):
+    return [token.casefold() for token in re.findall(r"[A-Za-z][A-Za-z0-9_-]{2,}", str(value or ""))
+            if token.casefold() not in SEMANTIC_STOPWORDS and not token.isdigit()]
+
+
+def validate_semantic_cues(a, tag, errors, warnings):
+    """可解释的词法风险检查；不是自动语义证明，也不替代人工阅读。"""
+    if a.get("status") != "verified":
+        return
+    ev = a.get("evidence") or {}
+    if not isinstance(ev, dict):
+        return
+    evidence = evidence_anchor_text(ev)
+    loc = a.get("evidence_locator") or {}
+    binding = loc.get("table_binding") if isinstance(loc, dict) else None
+    if isinstance(binding, dict):
+        for key in ("row_path", "header_path"):
+            labels = binding.get(key)
+            if isinstance(labels, list):
+                evidence += "\n" + " ".join(str(label) for label in labels)
+    evidence_fold = evidence.casefold()
+    for field, code in (("subject", "W_SUBJECT_NOT_IN_EVIDENCE"), ("object", "W_OBJECT_NOT_IN_EVIDENCE")):
+        tokens = content_tokens(a.get(field))
+        if tokens and not any(token in evidence_fold for token in tokens):
+            emit(errors, warnings, "warning", code,
+                 f"{tag}.{field}: 关键英文词元未在证据中出现；可能存在无关引文或角色混淆，须人工复核")
+
+    claim_text = " ".join(str(a.get(key) or "") for key in ("statement", "subject", "scope"))
+    universal = re.search(r"\b(?:all|every|each)\b|所有|全部|普遍|任一|任何", claim_text, re.I)
+    scope_in_evidence = re.search(
+        r"\b(?:all|every|each|overall|grand\s+total)\b|所有|全部|普遍|任一|任何|总体", evidence, re.I)
+    if universal and not scope_in_evidence:
+        severity = "error" if a.get("status") == "verified" else "warning"
+        emit(errors, warnings, severity, "E_SCOPE_MISMATCH",
+             f"{tag}: 断言含全称/总体范围词，但证据未体现该范围；应收窄 statement，或标 over_broad 并降级")
+
+    predicate = a.get("predicate")
+    # 仅显式比较结构触发硬错误；lower-dose 等无关修饰词不能判反向。
+    positive = re.search(r"\b(?:greater|higher|more)(?:\s+[\w-]+){0,4}\s+than\b|高于|大于|多于", evidence, re.I)
+    negative = re.search(r"\b(?:lower|less|fewer)(?:\s+[\w-]+){0,4}\s+than\b|低于|小于|少于", evidence, re.I)
+    if predicate == "greater_than" and negative and not positive:
+        emit(errors, warnings, "error", "E_RELATION_DIRECTION",
+             f"{tag}: greater_than 与证据中的反向/降低词冲突；须核对主宾和方向")
+    if predicate == "less_than" and positive and not negative:
+        emit(errors, warnings, "error", "E_RELATION_DIRECTION",
+             f"{tag}: less_than 与证据中的反向/提高词冲突；须核对主宾和方向")
 
 
 def validate_assertion(a, vocab, errors, warnings, idx=None, source=None,
-                       table_registry=None, structure_only=False, base_dir=None):
+                       table_registry=None, structure_only=False, base_dir=None, condition_anchor_groups=None):
     base_dir = base_dir or Path.cwd()
     tag = f"assertion[{idx}]" if idx is not None else "assertion"
     if not isinstance(a, dict):
@@ -837,6 +1149,9 @@ def validate_assertion(a, vocab, errors, warnings, idx=None, source=None,
         emit(errors, warnings, "error", "E_NEGATION_TYPE", f"{tag}.negation: 应为 boolean")
     if "conditions" in a and (not isinstance(a["conditions"], list) or any(not isinstance(x, str) for x in a["conditions"])):
         emit(errors, warnings, "error", "E_CONDITIONS_TYPE", f"{tag}.conditions: 应为字符串数组")
+    if "condition_refs" in a and (not isinstance(a["condition_refs"], list)
+                                  or any(not isinstance(x, str) or not x.strip() for x in a["condition_refs"])):
+        emit(errors, warnings, "error", "E_CONDITION_REFS_TYPE", f"{tag}.condition_refs: 应为非空断言 ID 字符串数组")
     if "scope" in a and a["scope"] is not None and not isinstance(a["scope"], str):
         emit(errors, warnings, "error", "E_SCOPE_TYPE", f"{tag}.scope: 应为字符串或 null")
 
@@ -990,10 +1305,12 @@ def validate_assertion(a, vocab, errors, warnings, idx=None, source=None,
                  f"{tag}: 已标记/检出文本层符号腐蚀，必须查看渲染页并填写 rendered_fragment 与 render_evidence；否则降级 uncertain")
 
     if raw:
-        nums = missing_numbers(a, evidence_anchor_text(ev))
+        numeric_groups = assertion_numeric_anchor_groups(a) + list(condition_anchor_groups or [])
+        nums = missing_numbers(a, anchor_groups=numeric_groups)
         if nums:
             emit(errors, warnings, "error", "E_NUMBER_NOT_ANCHORED",
-                 f"{tag}: statement/object 数值未在 raw/已核验 rendered 证据中锚定: {nums}")
+                 f"{tag}: statement/object/scope/conditions 数值未在 raw、已核验 rendered、additional_fragments 或 condition_refs 证据中锚定: {nums}")
+    validate_semantic_cues(a, tag, errors, warnings)
     if not structure_only and source is not None:
         validate_quote_and_pages(a, source, tag, errors, warnings)
     validate_offset(loc, raw if isinstance(raw, str) else None, None if structure_only else source, tag, errors, warnings)
@@ -1120,6 +1437,10 @@ def validate_result_coverage(result, assertions, errors, warnings):
         return
     included = coverage_pages(coverage.get("included"))
     excluded = coverage_pages(coverage.get("excluded"))
+    contradictory = included & excluded
+    if contradictory:
+        emit(errors, warnings, "error", "E_COVERAGE_CONFLICT",
+             f"coverage.included 与 coverage.excluded 同时包含页面: {sorted(contradictory)}")
     for i, assertion in enumerate(assertions):
         if not isinstance(assertion, dict):
             continue
@@ -1144,7 +1465,7 @@ def validate_result_coverage(result, assertions, errors, warnings):
 
 
 def validate_document(data, vocab, errors, warnings, strict=False, sources=None,
-                      tables=None, base_dir=None, structure_only=False):
+                      tables=None, base_dir=None, structure_only=False, pdfs=None):
     base_dir = base_dir or Path.cwd()
     is_result = isinstance(data, dict) and "case_id" in data
     if is_result:
@@ -1167,11 +1488,16 @@ def validate_document(data, vocab, errors, warnings, strict=False, sources=None,
                 doc = sources.get(item["source_file"])
                 if doc is None:
                     emit(errors, warnings, "error", "E_RESULT_SOURCE", f"result.sources[{i}]: 没有对应 --source 原文索引")
-                elif item.get("page_count") is not None:
-                    actual_pages = max(doc.pages) if doc.pages else 0
-                    if item["page_count"] != actual_pages:
-                        emit(errors, warnings, "error", "E_RESULT_PAGE_COUNT",
-                             f"result.sources[{i}].page_count={item['page_count']} 与原文索引最大页码 {actual_pages} 不一致")
+                else:
+                    if item.get("page_count") is not None:
+                        actual_pages = max(doc.pages) if doc.pages else 0
+                        if item["page_count"] != actual_pages:
+                            emit(errors, warnings, "error", "E_RESULT_PAGE_COUNT",
+                                 f"result.sources[{i}].page_count={item['page_count']} 与原文索引最大页码 {actual_pages} 不一致")
+                    for key in ("pdf_sha256", "pdf_page_count", "page_offset"):
+                        if key in item and key in doc.provenance and item[key] != doc.provenance[key]:
+                            emit(errors, warnings, "error", "E_PDF_PROVENANCE_MISMATCH",
+                                 f"result.sources[{i}].{key} 与 pages.json 不一致")
         assertions = load_result_assertions(data, base_dir, errors, warnings)
     else:
         assertions = iter_assertions(data)
@@ -1179,6 +1505,29 @@ def validate_document(data, vocab, errors, warnings, strict=False, sources=None,
         emit(errors, warnings, "error", "E_DOCUMENT_SHAPE", "无法识别输入：需断言数组、单条断言、示例包裹或 result 信封")
         return 0
     ids, semantic_seen, statement_seen = [], {}, {}
+    by_id = {a.get("id"): a for a in assertions if isinstance(a, dict) and isinstance(a.get("id"), str)}
+    condition_anchors = {}
+    for i, assertion in enumerate(assertions):
+        if not isinstance(assertion, dict) or "condition_refs" not in assertion:
+            continue
+        refs = assertion.get("condition_refs")
+        if not isinstance(refs, list):
+            continue
+        anchors = []
+        for ref in refs:
+            if not isinstance(ref, str):
+                continue
+            if ref == assertion.get("id"):
+                emit(errors, warnings, "error", "E_CONDITION_REF_SELF", f"assertion[{i}].condition_refs 不得引用自身")
+                continue
+            target = by_id.get(ref)
+            if target is None:
+                emit(errors, warnings, "error", "E_CONDITION_REF_UNKNOWN", f"assertion[{i}].condition_refs 引用了不存在的 {ref!r}")
+            elif target.get("status") != "verified":
+                emit(errors, warnings, "error", "E_CONDITION_REF_STATUS", f"assertion[{i}].condition_refs 目标 {ref!r} 必须为 verified")
+            else:
+                anchors.extend(assertion_numeric_anchor_groups(target))
+        condition_anchors[i] = anchors
     for i, assertion in enumerate(assertions):
         source = None
         if isinstance(assertion, dict) and sources is not None:
@@ -1186,7 +1535,8 @@ def validate_document(data, vocab, errors, warnings, strict=False, sources=None,
             if not isinstance(locator, dict):
                 locator = {}
             source = sources.get(locator.get("source_file"))
-        validate_assertion(assertion, vocab, errors, warnings, i, source, tables, structure_only, base_dir)
+        validate_assertion(assertion, vocab, errors, warnings, i, source, tables, structure_only, base_dir,
+                           condition_anchors.get(i, []))
         if isinstance(assertion, dict):
             validate_additional_evidence(assertion, sources, f"assertion[{i}]", errors, warnings, structure_only)
         if not isinstance(assertion, dict):
@@ -1212,6 +1562,14 @@ def validate_document(data, vocab, errors, warnings, strict=False, sources=None,
         if st == "success":
             if not assertions:
                 emit(errors, warnings, "error", "E_EMPTY_SUCCESS", "result.status=success 但断言为空；应为 undetermined/partial")
+            coverage = data.get("coverage")
+            if not isinstance(coverage, dict):
+                emit(errors, warnings, "error", "E_COVERAGE_REQUIRED", "result.status=success 必须提供 coverage.included/excluded/complete")
+            else:
+                if not isinstance(coverage.get("included"), list) or not isinstance(coverage.get("excluded"), list):
+                    emit(errors, warnings, "error", "E_COVERAGE_REQUIRED", "coverage.included/excluded 必须为数组")
+                if coverage.get("complete") is not True:
+                    emit(errors, warnings, "error", "E_COVERAGE_INCOMPLETE", "result.status=success 要求 coverage.complete=true；否则用 partial")
             if any(x in ("unverified", "uncertain", "out_of_scope") for x in statuses):
                 emit(errors, warnings, "error", "E_SUCCESS_UNVERIFIED", "success 不得包含 unverified/uncertain/out_of_scope；应改 partial")
         if st == "partial" and not data.get("uncertainty") and not data.get("note"):
@@ -1219,7 +1577,95 @@ def validate_document(data, vocab, errors, warnings, strict=False, sources=None,
         if any(x == "conflict" for x in statuses) and not data.get("uncertainty"):
             emit(errors, warnings, "error", "E_CONFLICT_NOTE", "含 conflict 断言时 result.uncertainty 必须说明冲突双方")
         validate_result_coverage(data, assertions, errors, warnings)
+    if not structure_only:
+        validate_pdf_provenance(data if is_result else None, sources, pdfs, tables, errors, warnings)
     return len(assertions)
+
+
+def validate_pdf_provenance(result, sources, pdfs, tables, errors, warnings):
+    """用实际 PDF 认证哈希、物理页与可用 bbox；不证明断言或表格语义。"""
+    if pdfs is None:
+        return
+    try:
+        import fitz
+    except ImportError as exc:
+        raise RuntimeError("PDF 认证需要 PyMuPDF") from exc
+    for alias, pdf in pdfs.docs.items():
+        source = sources.get(alias) if sources is not None else None
+        if source is None:
+            emit(errors, warnings, "error", "E_PDF_SOURCE_REQUIRED", f"--pdf {alias} 没有对应 --source 原文索引")
+            continue
+        declared_hash = source.provenance.get("pdf_sha256")
+        if declared_hash is None:
+            emit(errors, warnings, "warning", "W_PDF_IDENTITY_UNDECLARED",
+                 f"{alias}: pages.json 未声明 pdf_sha256；本次虽读取实际 PDF，但索引未绑定其身份")
+        elif not isinstance(declared_hash, str) or declared_hash.lower() != pdf.sha256.lower():
+            emit(errors, warnings, "error", "E_PDF_HASH_MISMATCH", f"{alias}: pages.json 的 pdf_sha256 与实际 PDF 不一致")
+        declared_count = source.provenance.get("pdf_page_count")
+        if declared_count is not None and declared_count != pdf.page_count:
+            emit(errors, warnings, "error", "E_PDF_PAGE_COUNT_MISMATCH",
+                 f"{alias}: pages.json pdf_page_count={declared_count}，实际为 {pdf.page_count}")
+        if isinstance(result, dict):
+            for index, item in enumerate(result.get("sources") or []):
+                if not isinstance(item, dict) or item.get("source_file") != alias:
+                    continue
+                if item.get("pdf_sha256") is not None and str(item["pdf_sha256"]).lower() != pdf.sha256.lower():
+                    emit(errors, warnings, "error", "E_PDF_HASH_MISMATCH",
+                         f"result.sources[{index}].pdf_sha256 与实际 PDF 不一致")
+                if item.get("pdf_page_count") is not None and item["pdf_page_count"] != pdf.page_count:
+                    emit(errors, warnings, "error", "E_PDF_PAGE_COUNT_MISMATCH",
+                         f"result.sources[{index}].pdf_page_count 与实际 PDF 不一致")
+        with fitz.open(pdf.path) as document:
+            for logical, text in source.pages.items():
+                physical = source.provenance.get("page_map", {}).get(logical, logical)
+                if type(physical) is not int or not 1 <= physical <= pdf.page_count:
+                    emit(errors, warnings, "error", "E_PDF_PAGE_MAPPING",
+                         f"{alias}: 逻辑页 {logical} 映射到不存在的物理页 {physical}")
+                    continue
+                actual = norm_text(document[physical - 1].get_text())
+                indexed = norm_text(text)
+                if bool(indexed) != bool(actual):
+                    emit(errors, warnings, "error", "E_PDF_PAGE_TEXT_MISMATCH",
+                         f"{alias}: 逻辑页 {logical}→物理页 {physical} 一侧文本为空、另一侧非空；不能认证该索引页")
+                    continue
+                if not indexed:
+                    continue
+                if indexed not in actual and actual not in indexed:
+                    similarity = SequenceMatcher(None, indexed, actual, autojunk=False).ratio()
+                    if similarity < 0.35:
+                        emit(errors, warnings, "error", "E_PDF_PAGE_TEXT_MISMATCH",
+                             f"{alias}: 逻辑页 {logical}→物理页 {physical} 的文本相似度 {similarity:.3f} 过低；检查封面/页偏移")
+            if tables is not None:
+                table_prov = tables.provenance.get(alias, {})
+                if table_prov.get("pdf_sha256") is None:
+                    if tables.for_source(alias):
+                        emit(errors, warnings, "warning", "W_TABLE_PDF_IDENTITY_UNDECLARED",
+                             f"{alias}: 表格索引未声明 pdf_sha256；索引一致不等于已绑定实际 PDF")
+                elif str(table_prov["pdf_sha256"]).lower() != pdf.sha256.lower():
+                    emit(errors, warnings, "error", "E_TABLE_PDF_HASH_MISMATCH",
+                         f"{alias}: 表格索引 pdf_sha256 与实际 PDF 不一致")
+                if table_prov.get("pdf_page_count") is not None and table_prov["pdf_page_count"] != pdf.page_count:
+                    emit(errors, warnings, "error", "E_TABLE_PDF_PAGE_COUNT_MISMATCH",
+                         f"{alias}: 表格索引 pdf_page_count={table_prov['pdf_page_count']}，实际为 {pdf.page_count}")
+                source_map = source.provenance.get("page_map", {})
+                for cell in tables.for_source(alias):
+                    bbox, cell_text = cell.get("bbox"), cell.get("cell_text")
+                    if not valid_bbox(bbox) or not isinstance(cell_text, str) or not cell_text.strip():
+                        if bbox is not None and not valid_bbox(bbox):
+                            emit(errors, warnings, "error", "E_TABLE_PDF_BBOX",
+                                 f"{alias}: {cell.get('table_id')} {cell.get('offset')} 的 bbox 必须为四个有限数且面积大于 0")
+                        continue
+                    logical = cell.get("page")
+                    physical = declared_physical_page(cell)
+                    if physical is None:
+                        physical = source_map.get(logical, logical)
+                    if type(physical) is not int or not 1 <= physical <= pdf.page_count:
+                        emit(errors, warnings, "error", "E_TABLE_PDF_PAGE", f"{alias}: 表格单元格页映射非法: {logical}→{physical}")
+                        continue
+                    readback = document[physical - 1].get_textbox(bbox)
+                    if norm_text(readback) != norm_text(cell_text):
+                        emit(errors, warnings, "error", "E_TABLE_PDF_CELL_MISMATCH",
+                             f"{alias}: {cell.get('table_id')} {cell.get('offset')} 的 cell_text 与 PDF bbox 回读不一致")
 
 
 def to_ndjson(assertions, out_path):
@@ -1234,6 +1680,7 @@ def main(argv=None):
     ap.add_argument("--vocab", default=None, help="受控词表 JSON（默认同目录）")
     ap.add_argument("--source", action="append", default=[], help="原文/段落索引，可重复；格式 source_file=pages.json")
     ap.add_argument("--table-index", action="append", default=[], help="单元格级表格索引，可重复；格式 source_file=tables.json")
+    ap.add_argument("--pdf", action="append", default=[], help="实际 PDF 身份/物理页认证，可重复；格式 source_file=paper.pdf；需 PyMuPDF")
     ap.add_argument("--to-ndjson", default=None, help="从权威断言数组导出 NDJSON")
     ap.add_argument("--strict", action="store_true", help="warning 也计为失败")
     ap.add_argument("--structure-only", action="store_true", help="仅结构/数值自检；不得用于最终 verified 认证")
@@ -1246,6 +1693,7 @@ def main(argv=None):
         data = read_json(path)
         sources = SourceRegistry(args.source) if args.source else None
         tables = TableRegistry(args.table_index) if args.table_index else None
+        pdfs = PdfRegistry(args.pdf) if args.pdf else None
     except Exception as exc:
         print(f"[error] 输入/索引读取失败: {exc}", file=sys.stderr)
         return 2
@@ -1258,8 +1706,12 @@ def main(argv=None):
     if vocab is None:
         print("[warning] 未找到受控词表，使用内嵌回退词表", file=sys.stderr)
     errors, warnings = [], []
-    n = validate_document(data, vocab, errors, warnings, args.strict, sources, tables,
-                          path.resolve().parent, args.structure_only)
+    try:
+        n = validate_document(data, vocab, errors, warnings, args.strict, sources, tables,
+                              path.resolve().parent, args.structure_only, pdfs)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"[error] PDF/源文校验执行失败: {exc}", file=sys.stderr)
+        return 2
     if args.structure_only:
         warnings.append("[W_STRUCTURE_ONLY] 未做源文真实性认证；最终 verified 产物不得使用本模式")
     if args.to_ndjson:

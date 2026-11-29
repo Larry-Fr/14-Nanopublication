@@ -5,7 +5,7 @@ description: 科研论文 Nanopublication 断言拆解、证据绑定与结构�
 
 # Nanopublication 断言拆解 + 证据绑定 + 结构化导出
 
-**版本：0.3.0。**
+**版本：0.4.0。**
 
 ## 1. 用途与适用条件
 
@@ -40,9 +40,9 @@ description: 科研论文 Nanopublication 断言拆解、证据绑定与结构�
 读 `/input/case.json` 与 `/input/task.md`。记录 `case_id`、`output_contract`（字段名+类型+要求）、材料清单、任务要点（如要求覆盖哪些章节/图表）。
 
 **Step 1 — 读材料并建立可定位文本**
-- 有文本层：用 `pdf-text-tool` 提取，保留页/段落/句子位置，并在 `/app/work/pages.json` 保存逐页原文（可含 paragraphs）；最终校验以它为 `--source`，不能只凭记忆标 verified。
+- 有文本层：用 `pdf-text-tool` 提取，保留页/段落/句子位置，并在 `/app/work/pages.json` 保存逐页原文（可含 paragraphs）；最终校验以它为 `--source`，不能只凭记忆标 verified。PDF 输入还应记录 `pdf_sha256`、`pdf_page_count` 与逐项 `pdf_page`/`pdf_page_index`（或明确 `page_offset`），并在最终校验加 `--pdf source_file=实际.pdf`，防止封面或抽页造成整体页偏移。
 - 无文本层（扫描件）：`pdf-render-tool` 渲染页面 → `ocr-tool`，并在 locator 标记 `ocr=true`。
-- 图/表：记录图号/表号、caption、数据点/单元格；表格另存 `/app/work/table-cells.json` 单元格级索引（table_id/page/row_key/row_path/header_path/cell_text/offset），locator 填结构化 `table_binding`。可先用 `scripts/build_table_cells.py` 生成候选索引，再对照渲染页复核；自动候选不能直接充当人工语义证明。同一表中 `row_key` 重复时必须填写根→叶 `row_path`，如 `["Eukaryotes","Total"]`。`human_review_status` 默认 `pending`；只有真实人工复核者确认行列语义后才填 `confirmed` 并记录 reviewer 与 reviewed_at，Agent 视觉检查不得冒充人工。只有线性行文本而无法证明行列关系时降级 `uncertain` + `table_binding_uncertain`，禁止 verified；pending 本身不等于 uncertain flag。
+- 图/表：记录图号/表号、caption、数据点/单元格；表格另存 `/app/work/table-cells.json` 单元格级索引（table_id/page/row_key/row_path/header_path/cell_text/offset），locator 填结构化 `table_binding`。可先用 `scripts/build_table_cells.py --strategy auto` 生成候选索引：auto 对每页运行 lines/text，按非空单元格、表头、bbox 与回读质量选候选；`--table-id 页:序号=表编号` 指定某张表。生成器保留 PDF 哈希/物理页、合并父表头、caption/表头锚和 bbox 回读状态；空单元格超过 30%、无有效单元格或无表头时退出 2，不覆盖旧输出。随后必须对照渲染页复核；自动候选不能直接充当人工语义证明。同一表中 `row_key` 重复时必须填写根→叶 `row_path`，如 `["Eukaryotes","Total"]`；`Grand Total` 不继承前一节。`human_review_status` 默认 `pending`；只有真实人工复核者确认行列语义后才填 `confirmed` 并记录 reviewer 与 reviewed_at，Agent 视觉检查不得冒充人工。只有线性行文本而无法证明行列关系时降级 `uncertain` + `table_binding_uncertain`，禁止 verified；pending 本身不等于 uncertain flag。
 - PDF 文本层符号腐蚀：`fragment/raw_fragment` 保留原样；实际查看渲染页后才填 `rendered_fragment` + `rendering_verified=true` + `normalization_note` + `render_evidence`，`text_sha256` 只哈希 raw。`render_evidence` 至少含 page、bbox、实际图像路径、图像 SHA-256 与含时区时间，可另附 crop 路径/哈希；相对路径以 result.json 所在目录解析。不得把 `6→±`、`2→–` 等猜改写进 raw。图像哈希证明复核产物未被替换，不自动证明视觉读法正确。
 - 数字本地化：原文 `0,7` 可在 statement/object 规范化为 `0.7`，不得写成 `7`；千分位 `1,233,500` 仍按 1233500。`12,500` 这类三位小数逗号/千分位歧义须在 locator 填 `number_locale="decimal_comma"` 或 `"decimal_point"`，不得利用双读法放行错误数值。
 - 双栏错序/多语言：先按阅读顺序重建，再定位；定位失败写 note，不硬猜。
@@ -51,7 +51,7 @@ description: 科研论文 Nanopublication 断言拆解、证据绑定与结构�
 优先摘要、结果小节、结论、讨论中的主张句；同时覆盖图/表 caption 与正文引用处。跳过纯方法步骤描述（除非任务要求）。
 
 **Step 3 — 拆解断言**
-按第 5 节判据把每个结论句拆成单条断言；填写 `id`/`statement`/`claim_type`/`subject`/`predicate`/`negation`/`object`/`conditions`/`scope`。观点文的作者评价、立场、倡议用一等字段 `claim_type=author_opinion`，不得伪装成 `empirical`。
+按第 5 节判据把每个结论句拆成单条断言；填写 `id`/`statement`/`claim_type`/`subject`/`predicate`/`negation`/`object`/`conditions`/`scope`。条件中的样本量、阈值等数值若已由同文件另一条断言核验，用 `condition_refs` 引用其 ID；目标必须存在且为 verified，不得自引用。观点文的作者评价、立场、倡议用一等字段 `claim_type=author_opinion`，不得伪装成 `empirical`。
 
 **Step 4 — 绑定证据**
 按第 6、7 节为每条断言找最小充分片段与 locator；区分 direct/indirect；间接推论必须写 `inference_path`。有原文/段落索引时逐条核对 quote 子串、页码、段落和数值；没有可回链原文时只能 `unverified`，并标 `source_unavailable`，禁止 verified/conflict/uncertain 等看似有依据的状态。
@@ -63,7 +63,7 @@ description: 科研论文 Nanopublication 断言拆解、证据绑定与结构�
 按第 9、10 节逐条检查；填写 `status`、`confidence_basis`、`quality_flags`；合并重复断言并写 `change_records`。
 
 **Step 7 — 导出与校验**
-先完成权威 `assertions.json` 或 NDJSON 分块，再用 `scripts/assemble_result.py` 生成 `result.json`；运行 `scripts/validate_result.py --case ... --source ...`（表格断言再加 `--table-index ...`，第 13 节）自检并保存 `evidence_check.json`。该命令默认同时执行 result Schema 与逐条 assertion Schema 校验，优先使用 `jsonschema`，未安装时使用随附的标准库 Draft 7 子集校验器；不得用 `--no-schema` 跳过最终检查。修正错误后重新组装，result.json 的 `status` 取 `success/partial/undetermined/refused`。
+先完成权威 `assertions.json` 或 NDJSON 分块，再用 `scripts/assemble_result.py` 生成 `result.json`；运行 `scripts/validate_result.py --case ... --source ... --pdf ...`（表格断言再加 `--table-index ...`，第 13 节）自检并保存 `evidence_check.json`。`success` 必须同时满足断言状态要求与 `coverage.included/excluded/complete=true`，否则组装器自动降为 `partial`。该命令默认同时执行 result Schema 与逐条 assertion Schema 校验，优先使用 `jsonschema`，未安装时使用随附的标准库 Draft 7 子集校验器；不得用 `--no-schema` 跳过最终检查。修正错误后重新组装，result.json 的 `status` 取 `success/partial/undetermined/refused`。
 
 ## 5. 断言拆解判据（拆得细）
 
@@ -147,6 +147,8 @@ description: 科研论文 Nanopublication 断言拆解、证据绑定与结构�
 
 每条断言必须给 `status`（verified/unverified/conflict/uncertain/out_of_scope）与 `confidence_basis`（level + basis + explanation）。**不做无来源的事实陈述。**
 
+校验器另做保守的主/客体英文词元、全称范围与比较方向检查：无关引文风险产生 `W_SUBJECT_NOT_IN_EVIDENCE`/`W_OBJECT_NOT_IN_EVIDENCE`，无证据支撑的全称扩张产生 `E_SCOPE_MISMATCH`，明确相反比较词产生 `E_RELATION_DIRECTION`。这些只是可解释的风险诊断；同一物理行在不同列出现相同非平凡值时另发 `W_TABLE_DUPLICATE_VALUE`，用于发现同步错列，但不断言哪一列错误。`--strict` 会要求处理警告，但跨语言主宾颠倒、精确语义范围和同步伪造的表格索引仍需人工复核，不能由自动 PASS 排除。
+
 ## 11. 输出 schema（读得懂）
 
 ### 11.1 result.json（生成信封）与唯一权威文件
@@ -182,7 +184,7 @@ description: 科研论文 Nanopublication 断言拆解、证据绑定与结构�
 - `evidence`：`{fragment, raw_fragment, rendered_fragment, rendering_verified, normalization_note, text_sha256, render_evidence, quote, evidence_type, inference_path, minimal_sufficient, additional_fragments, note}`
 - `evidence_locator`：`{source_file, section, paragraph, sentence, pages, figure, table, table_binding, formula, offset, ocr, number_locale, note}`
 - `source_metadata`：必填键 `title/authors/year`，并至少一个非空 `paper_id/doi/arxiv_id/pmid/url`
-- `confidence_basis`：`{level, basis, explanation}`；`status`；可选 `negation/conditions/scope/quality_flags/additional_locators/provenance`
+- `confidence_basis`：`{level, basis, explanation}`；`status`；可选 `negation/conditions/condition_refs/scope/quality_flags/additional_locators/provenance`
 
 序列化形态：UTF-8、无 BOM；JSON 不用注释、不用尾逗号、不用 NaN/Infinity；`assertions.json` 为完整断言数组，`result.json` 为脚本生成的 ID/对象视图信封。二者均可 `json.load`。
 
@@ -199,10 +201,11 @@ description: 科研论文 Nanopublication 断言拆解、证据绑定与结构�
 断言 → 证据 → 原文位置 → 来源元数据，四层链路必须闭环：
 
 1. 每条断言有 `evidence.fragment` + `evidence_locator`；unverified/out_of_scope 时全部证据字段为空且 note 说明"未定位到"。verified 必须有实际原文索引、非空 basis、实际页码、quote 子串/页码/数值核验通过；补充片段也逐条回链，不能用来藏伪造数值。没有任何可回链原文时只能 unverified。
-2. `evidence_locator` 至少含 `source_file`，verified 必须有 `pages` 并尽量给 `section/paragraph/sentence` 或 `figure/table/formula`；页码不得越界，空证据也不能伪报页码。字符 offset 用结构化 page/start/end，表格用 table_binding，自由文本不充当核验。
-3. `source_metadata` 必填 `title/authors/year` 键，并至少一个标识符（doi/arxiv_id/pmid/url/paper_id）；缺则 `null`/`["unknown"]` + note，但不伪造。
-4. 跨图表的证据用等长、按索引一一对应的 `additional_fragments` + `additional_locators`，不合并成假位置。
-5. 表格断言必须回链到单元格索引的 `row_path/row_key × header_path × cell_text × offset`；缺任一绑定证据则降级 uncertain。同一表内重复 row_key 必须给 row_path。caption/表头可在 table-cells.json 的 `anchors` 中保存一次，绑定用 `table_anchor_id` 引用；目标行与 cell_text 仍须留在本条断言证据中。**文本片段+页码相同不能证明行列绑定正确**；即使单元格索引一致，也不能完全证明合并单元格、层次表头、脚注和渲染阅读顺序的语义。`human_review_status=pending/confirmed/rejected` 必须如实披露，confirmed 需真实 reviewer 与 reviewed_at；自动 PASS 不等于人工语义证明。
+2. `evidence_locator` 至少含 `source_file`，verified 必须有 `pages` 并尽量给 `section/paragraph/sentence` 或 `figure/table/formula`；页码不得越界，空证据也不能伪报页码。字符 offset 用结构化 page/start/end，表格用 table_binding，自由文本不充当核验。原文索引含段落而 locator 缺段落时产生 `W_PARAGRAPH_MISSING`；含 `paragraphs[].sentences` 时核对句子存在与引文归属，缺句序号产生 `W_SENTENCE_MISSING`。
+3. PDF 的 `pages.json`、`result.sources` 与表格索引应共享同一 `pdf_sha256/pdf_page_count`；逐项物理页映射优先于全局 offset。加 `--pdf` 后，校验器读取实际 PDF，核对哈希、页文本相似度和可用的表格 bbox 回读；不加 `--pdf` 时，报告明确 `pdf_authentication.enabled=false`，不得把内部一致当作 PDF 身份已认证。
+4. `source_metadata` 必填 `title/authors/year` 键，并至少一个标识符（doi/arxiv_id/pmid/url/paper_id）；缺则 `null`/`["unknown"]` + note，但不伪造。
+5. 跨图表的证据用等长、按索引一一对应的 `additional_fragments` + `additional_locators`，不合并成假位置。
+6. 表格断言必须回链到单元格索引的 `row_path/row_key × header_path × cell_text × offset`；缺任一绑定证据则降级 uncertain。同一表内重复 row_key 必须给 row_path。caption/表头可在 table-cells.json 的 `anchors` 中保存一次，绑定用 `table_anchor_id` 引用；目标行与 cell_text 仍须留在本条断言证据中。**文本片段+页码相同不能证明行列绑定正确**；即使单元格索引一致，也不能完全证明合并单元格、层次表头、脚注和渲染阅读顺序的语义。`human_review_status=pending/confirmed/rejected` 必须如实披露，confirmed 需真实 reviewer 与 reviewed_at；自动 PASS 不等于人工语义证明。
 
 ## 13. 自检工具
 
@@ -218,12 +221,14 @@ python /skills/weekly-skill/scripts/assemble_result.py \
 # 2) result 专用校验：契约字段 + 逐条源文/数值/页码/状态 + 生成视图漂移
 python /skills/weekly-skill/scripts/validate_result.py /app/output/result.json \
   --case /input/case.json --source paper.pdf=/app/work/pages.json \
+  --pdf paper.pdf=/input/paper.pdf \
   --table-index paper.pdf=/app/work/table-cells.json --strict \
   --report /app/output/evidence_check.json
 
 # 可选：从实际 PDF 生成表格候选索引（需 PyMuPDF；仍须人工复核）
 python /skills/weekly-skill/scripts/build_table_cells.py \
   --pdf /input/paper.pdf --source-file paper.pdf --pages 5,7-8 \
+  --strategy auto --table-id 5:1=Table2 \
   --output /app/work/table-cells.json
 
 # 独立断言文件仍可用兼容入口；verified 无 --source 会失败
@@ -235,9 +240,9 @@ python /skills/weekly-skill/validate_assertions.py \
   /skills/weekly-skill/example-assertions.json --structure-only
 ```
 
-校验覆盖：结构/词表、result/断言 JSON Schema、必填 `claim_type` 与 source_metadata、verified⇒basis 非空、空 success、success 含未决断言、重复 ID/内容、主/补充 quote 原文子串、段落与页码边界、结构化字符 offset、statement/subject/object/conditions/scope 数值锚、欧洲小数逗号与千分位、raw 哈希、raw/rendered 分离、渲染图像路径/哈希/bbox、表格层次行×表头×cell×offset 绑定、共享表锚、coverage 显式页码、claims/assertions 与权威文件漂移及哈希。无原文只能 unverified；无法证明表格绑定必须 uncertain。错误有稳定 `E_*` 代码；NDJSON 错误带文件和行号。退出码 0=通过、1=有错误（strict 下 warning 也失败）、2=文件/用法问题。
+校验覆盖：结构/词表、result/断言 JSON Schema、契约字段及显式 `array<object>`/`array<string>` 项类型、必填 `claim_type` 与 source_metadata、verified⇒basis 非空、空 success、success 的完整 coverage 与断言状态、重复 ID/内容、主/补充 quote 原文子串、段落缺失/页码边界、结构化字符 offset、statement/subject/object/conditions/scope 数值锚与 `condition_refs`、欧洲小数逗号与千分位、交叉引用 ID 排除、raw 哈希、raw/rendered 分离、前导逗号/±/p 值文本层腐蚀、渲染图像路径/哈希/bbox、表格层次行×表头×cell×offset 绑定、共享表锚双别名、coverage 显式页码、claims/assertions 与权威文件漂移及哈希。`--pdf` 另核对 PDF 身份、物理页文本与表格 bbox。无原文只能 unverified；无法证明表格绑定必须 uncertain。错误有稳定 `E_*` 代码；NDJSON 错误带文件和行号。退出码 0=通过、1=有错误（strict 下 warning 也失败）、2=文件/用法问题。
 
-报告中的 `table_semantics.automatic_semantic_proof` 与 `render_semantics.automatic_semantic_proof` 恒为 `false`，分别披露人工表格状态与渲染图像证据；不要把自动 PASS 写成语义已获完全证明。`result.schema.json` 保留 URN `$id` 且无 `$ref`；`assertion.schema.json` 为兼容旧版 jsonschema 的 URN 解析缺陷而不设 `$id`，仅使用本地 `$ref`，两者均可直接 `jsonschema.validate(instance, schema)`，无需联网或手写 resolver。最终 `validate_result.py` 默认同时校验两类 Schema；标准库回退仅支持捆绑 Schema 使用的 Draft 7 子集，遇到未知关键字会失败而非假通过。
+报告中的 `table_semantics.automatic_semantic_proof`、`render_semantics.automatic_semantic_proof` 与 `text_semantics.automatic_semantic_proof` 恒为 `false`，且 `text_semantics.claim_support_proven=false`；`pdf_authentication` 单独披露是否实际读取 PDF。不要把自动 PASS 写成语义已获完全证明。`result.schema.json` 保留 URN `$id` 且无 `$ref`；`assertion.schema.json` 为兼容旧版 jsonschema 的 URN 解析缺陷而不设 `$id`，仅使用本地 `$ref`，两者均可直接 `jsonschema.validate(instance, schema)`，无需联网或手写 resolver。最终 `validate_result.py` 默认同时校验两类 Schema；标准库回退仅支持捆绑 Schema 使用的 Draft 7 子集，遇到未知关键字会失败而非假通过。
 
 ## 14. 异常处理
 
@@ -255,57 +260,9 @@ python /skills/weekly-skill/validate_assertions.py \
 | 双栏错序/多语言 | 阅读顺序混乱、中英混杂 | 重建阅读顺序后再定位；片段保留原语言并在 note 说明语言；定位失败写 note |
 | 超长文 | 材料过大超出预算 | 优先摘要/结论/图表 caption；`partial` + note 说明覆盖范围 |
 
-## 15. 最小调用示例（示例）
+## 15. 合成示例
 
-> 以下为**示例**：演示接口与流程，非正式案例结果，不冒充评测输出。
-
-**输入** `/input/case.json`（示例）：
-```json
-{ "case_id": "case-demo-01", "output_contract": { "claims": "array", "summary": "string" }, "material": ["/input/paper.pdf"] }
-```
-
-**调用**：Agent 加载本 Skill 后，按第 4 节流程读 `/input/case.json`、`/input/task.md` 与 `/input/paper.pdf`，产出：
-
-**示意输出** `/app/output/result.json`（完整瘦信封示例）：
-```json
-{
-  "case_id": "case-demo-01",
-  "assertions_file": "assertions.json",
-  "claims": ["A-01"],
-  "assertions": ["A-01"],
-  "summary": "示例：共 1 条断言",
-  "status": "success",
-  "sources": [ { "source_file": "paper.pdf", "source_type": "pdf", "page_count": 16, "locator": "p4" } ],
-  "uncertainty": [],
-  "change_records": []
-}
-```
-
-**示意输出** `/app/output/assertions.json`（合成示例，非真实论文结论）：
-```json
-[
-  {
-    "id": "A-01",
-    "claim_type": "empirical",
-    "statement": "在 db/db 小鼠中，化合物 X 较安慰剂使空腹血糖下降 32%。",
-    "subject": "化合物 X",
-    "predicate": "causes",
-    "object": "空腹血糖下降 32%（与安慰剂相比）",
-    "evidence": {
-      "fragment": "Compound X reduced fasting blood glucose by 32% relative to placebo in db/db mice.",
-      "quote": true,
-      "evidence_type": "direct",
-      "minimal_sufficient": true
-    },
-    "evidence_locator": { "source_file": "paper.pdf", "section": "Results 3.1", "paragraph": 2, "pages": [4] },
-    "source_metadata": { "paper_id": "demo-2024-001", "title": "示例论文", "authors": ["示例作者"], "year": 2024, "version": "预印本 v1" },
-    "confidence_basis": { "level": "high", "basis": "direct_quote" },
-    "status": "verified"
-  }
-]
-```
-
-20+ 条完整示例见 `example-assertions.json`（合成样例，已标注"示例"）。
+`example-assertions.json` 含 22 条合成断言，演示直接/间接证据、表格绑定、冲突与降级；均非真实论文结论。字段模板见 `field-dictionary.md`，不要在正式案例中复制示例内容。
 
 ## 16. 红线与合规
 
@@ -340,4 +297,4 @@ python /skills/weekly-skill/validate_assertions.py \
 - [ ] 欧洲小数逗号没有误删为整数；歧义分隔符已声明 number_locale；渲染核验均附实际图像、页码/bbox、时间与 SHA-256。
 - [ ] indirect 有 inference_path；cross_figure 有等长补充片段/位置；unverified/out_of_scope 不虚构证据。
 - [ ] 去重/合并写入 change_records；冲突/未报告写入 uncertainty；空断言不得 success。
-- [ ] 已运行 scripts/validate_result.py --case ... --source ... --strict（表格加 --table-index）且退出码 0；报告确认双 Schema 已执行；未用 --structure-only 或 --no-schema 冒充真实论文认证。
+- [ ] 已运行 scripts/validate_result.py --case ... --source ... --pdf ... --strict（表格加 --table-index）且退出码 0；报告确认双 Schema、PDF 身份/物理页与语义限制均已披露；未用 --structure-only 或 --no-schema 冒充真实论文认证。

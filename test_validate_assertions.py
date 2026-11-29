@@ -28,6 +28,9 @@ PAGES = [
     "Table 3. Value\nEukaryotes Total 7\nProkaryotes Total 7",
     "The ratio was 12,500.",
     "Both groups were compared (p ,0.03 2p ,0.001).",
+    "There were 21 fields.",
+    "Model A had lower error than Model B at 300,000 steps.",
+    "The increase was ,14% in the text layer.",
 ]
 TABLE_CELLS = [
     {"table_id": "Table 2", "page": 2, "row_key": "Total", "header_path": ["Earth", "Predicted"],
@@ -145,6 +148,7 @@ def result_doc(refs, status="success"):
         "case_id": "synthetic-test", "assertions_file": "assertions.json",
         "assertions": refs, "claims": list(refs), "status": status,
         "sources": [{"source_file": "paper.pdf", "source_type": "pdf", "page_count": len(PAGES)}],
+        "coverage": {"included": ["synthetic pages"], "excluded": [], "complete": True},
         "uncertainty": [], "change_records": [], "note": "Synthetic validator fixture only.",
     }
 
@@ -279,6 +283,30 @@ class Harness:
         for key in ("rendered_fragment", "rendering_verified", "normalization_note", "render_evidence"):
             silent["evidence"].pop(key)
         self.invoke("silent_symbol_corruption", [silent], 1, "E_NUMBER_NOT_ANCHORED")
+
+        a = table_claim(False); a["confidence_basis"]["basis"] = "direct_quote"; a["evidence_locator"].pop("table_binding")
+        self.invoke("table_direct_quote_bypass", [a], 1, "E_TABLE_BINDING_REQUIRED", table=True)
+        a = table_claim(False); a["confidence_basis"]["basis"] = "direct_quote"
+        self.invoke("table_basis_mismatch", [a], 1, "E_TABLE_BASIS_MISMATCH", table=True)
+        a = base(); a.update(statement="All models trained for 300,000 steps.")
+        self.invoke("scope_broadening", [a], 1, "E_SCOPE_MISMATCH")
+        a = numeric_claim("Model A had greater error than Model B at 300,000 steps.", "300,000 steps", 9)
+        a["predicate"] = "greater_than"
+        self.invoke("relation_reversal", [a], 1, "E_RELATION_DIRECTION")
+        a = base(); a.update(statement="Higher taxon approach estimates known species.", subject="higher taxon approach",
+                             object="known species", predicate="predicts")
+        self.invoke("unrelated_evidence_warning", [a], 0, "W_SUBJECT_NOT_IN_EVIDENCE")
+        target = numeric_claim("There were 21 fields.", "21", 8); target["id"] = "D-01"
+        dependent = base(); dependent["id"] = "D-02"
+        dependent["statement"] = "Across 21 fields (D-01), big models trained for 300,000 steps."
+        dependent["conditions"] = ["21 fields (D-01)"]; dependent["condition_refs"] = ["D-01"]
+        self.invoke("condition_ref_numeric_anchor", [target, dependent], 0)
+        bad = copy.deepcopy(dependent); bad["condition_refs"] = ["D-99"]
+        self.invoke("unknown_condition_ref", [target, bad], 1, "E_CONDITION_REF_UNKNOWN")
+        a = numeric_claim("The increase was ~14%.", "~14%", 10)
+        self.invoke("leading_comma_percent_corruption", [a], 1, "E_TEXT_CORRUPTION_UNRESOLVED")
+        incomplete = result_doc(["X-01"]); incomplete.pop("coverage")
+        self.invoke("success_without_coverage", incomplete, 1, "E_COVERAGE_REQUIRED", authority=[base()])
         print(f"\n{self.count - len(self.failures)}/{self.count} harness checks passed")
         return 1 if self.failures else 0
 

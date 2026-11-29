@@ -179,12 +179,26 @@ def assemble(args):
     else:
         result.pop("claims", None)
     result["status"] = automatic_status(assertions) if args.status == "auto" else args.status
+    coverage = result.get("coverage")
+    coverage_conflict = (isinstance(coverage, dict)
+                         and bool(va.coverage_pages(coverage.get("included")) & va.coverage_pages(coverage.get("excluded"))))
+    coverage_incomplete = (not (isinstance(coverage, dict) and coverage.get("complete") is True
+                                and isinstance(coverage.get("included"), list) and isinstance(coverage.get("excluded"), list))
+                           or coverage_conflict)
+    if result["status"] == "success" and coverage_incomplete:
+        result["status"] = "partial"
+        print("[warning] success 需要无冲突的 coverage.included/excluded 且 complete=true；已自动降级为 partial", file=sys.stderr)
     result.setdefault("sources", [])
     result.setdefault("uncertainty", [])
     result.setdefault("change_records", [])
     if result["status"] == "partial" and not result["uncertainty"] and not result.get("note"):
-        unresolved = sorted({a.get("status") for a in assertions} & {"unverified", "uncertain", "out_of_scope"})
-        result["uncertainty"] = [f"存在未完成或不确定断言状态: {unresolved}；详见权威断言文件。"]
+        if coverage_conflict:
+            result["uncertainty"] = ["coverage.included 与 coverage.excluded 存在页面交集，不能声明 success。"]
+        elif coverage_incomplete:
+            result["uncertainty"] = ["coverage.included/excluded/complete=true 未完整填写，不能声明 success。"]
+        else:
+            unresolved = sorted({a.get("status") for a in assertions} & {"unverified", "uncertain", "out_of_scope"})
+            result["uncertainty"] = [f"存在未完成或不确定断言状态: {unresolved}；详见权威断言文件。"]
     for field in contract:
         if field not in result:
             result[field] = None

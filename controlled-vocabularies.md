@@ -1,6 +1,6 @@
 # 受控词表速查（Controlled Vocabularies）
 
-机器可读版：`controlled-vocabularies.json`（v0.3.0，抽取取值与脚本校验均以该文件为准）。本文件为人工速查。
+机器可读版：`controlled-vocabularies.json`（v0.4.0，抽取取值与脚本校验均以该文件为准）。本文件为人工速查。
 
 **先用首选 14 个，再查兼容扩展 16 个**：`has_value` `measured_by` `greater_than` `less_than` `equal_to` `correlates_with` `associated_with` `causes` `inhibits` `activates` `requires` `is_a` `part_of` `reported_in`。首选只是减少犹豫，不允许为少用词而扭曲语义；其余词继续受 Schema 支持。
 

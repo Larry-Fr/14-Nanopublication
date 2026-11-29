@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "urn:nanopub:result:0.3.0",
+  "$id": "urn:nanopub:result:0.4.0",
   "title": "NanopublicationResult",
   "description": "result.json 信封。完整断言唯一权威来源是 assertions_file；assertions 与 output_contract 的 claims 是由 scripts/assemble_result.py 生成的 ID 或完整对象视图。默认使用 ID 以控制 token；仅平台明确要求对象数组时生成对象视图。Schema 使用 URN $id 且完全自包含，无外部相对 $ref。",
   "type": "object",
@@ -36,6 +36,9 @@
           "locator": { "type": "string" },
           "page_count": { "type": ["integer", "null"], "minimum": 1 },
           "text_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$" },
+          "pdf_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$", "description": "实际 PDF 原始字节 SHA-256；须与 pages.json/表格索引及 --pdf 一致。" },
+          "pdf_page_count": { "type": ["integer", "null"], "minimum": 1 },
+          "page_offset": { "type": ["integer", "null"], "description": "仅作声明；实际页映射优先使用 pages.json 的逐项 pdf_page/pdf_page_index。" },
           "paragraph_index": { "type": ["string", "null"] },
           "table_index": { "type": ["string", "null"] },
           "note": { "type": ["string", "null"] }
@@ -73,7 +76,18 @@
   "allOf": [
     {
       "if": { "properties": { "status": { "const": "success" } }, "required": ["status"] },
-      "then": { "properties": { "assertions": { "minItems": 1 }, "sources": { "minItems": 1 } } }
+      "then": {
+        "required": ["coverage"],
+        "properties": {
+          "assertions": { "minItems": 1 },
+          "sources": { "minItems": 1 },
+          "coverage": {
+            "type": "object",
+            "required": ["included", "excluded", "complete"],
+            "properties": { "complete": { "const": true } }
+          }
+        }
+      }
     },
     {
       "if": { "properties": { "status": { "const": "partial" } }, "required": ["status"] },

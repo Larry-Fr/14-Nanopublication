@@ -19,6 +19,7 @@ for import_dir in (SKILL_DIR, SCRIPTS_DIR):
     if str(import_dir) not in sys.path:
         sys.path.insert(0, str(import_dir))
 import validate_assertions as va  # noqa: E402
+import assemble_result as assembler  # noqa: E402
 
 
 def atomic_write_json(path, data):
@@ -38,6 +39,25 @@ def atomic_write_json(path, data):
         raise
 
 
+def contract_array_item_type(spec):
+    if assembler.explicit_object_array(spec):
+        return "object"
+    if isinstance(spec, dict):
+        items = spec.get("items")
+        if spec.get("type") == "array" and isinstance(items, dict) and items.get("type") == "string":
+            return "string"
+        for key in ("schema", "items", "value", "definition"):
+            if key in spec:
+                nested = contract_array_item_type(spec[key])
+                if nested is not None:
+                    return nested
+    if isinstance(spec, str):
+        normalized = spec.strip().lower().replace(" ", "")
+        if normalized.startswith(("array<string", "array[string", "array(ofstring", "list<string")):
+            return "string"
+    return None
+
+
 def validate_case_contract(result, case, errors):
     if not isinstance(case, dict):
         va.emit(errors, [], "error", "E_CASE_SHAPE", "--case 必须是 JSON 对象")
@@ -49,9 +69,20 @@ def validate_case_contract(result, case, errors):
     if not isinstance(contract, dict):
         va.emit(errors, [], "error", "E_OUTPUT_CONTRACT", "case.output_contract 必须是对象")
         return
-    for field in contract:
+    for field, spec in contract.items():
         if field not in result:
             va.emit(errors, [], "error", "E_CONTRACT_FIELD", f"result 缺少 output_contract 字段: {field}")
+            continue
+        expected_item = contract_array_item_type(spec)
+        if expected_item is not None:
+            value = result[field]
+            if expected_item == "object":
+                valid = isinstance(value, list) and all(isinstance(item, dict) for item in value)
+            else:
+                valid = isinstance(value, list) and all(isinstance(item, str) for item in value)
+            if not valid:
+                va.emit(errors, [], "error", "E_CONTRACT_ITEM_TYPE",
+                        f"result.{field}: output_contract 要求 array<{expected_item}>；当前值不符合")
 
 
 def table_review_summary(assertions):
@@ -106,6 +137,15 @@ def render_review_summary(assertions):
     }
 
 
+def text_semantics_summary(assertions):
+    return {
+        "automatic_semantic_proof": False,
+        "claim_support_proven": False,
+        "source_anchor_checked": [a.get("id") for a in assertions if isinstance(a, dict)],
+        "limitation": "原文子串、数值锚、页码与方向/范围词检查只提供机械一致性；不能证明引文支撑主命题、主宾角色或范围正确。",
+    }
+
+
 def validate_schemas(result, assertions, result_schema_path, assertion_schema_path, errors, warnings):
     summary = {"enabled": True, "result_count": 0, "assertion_count": 0}
     try:
@@ -146,6 +186,7 @@ def main(argv=None):
     parser.add_argument("--vocab", default=None, help="受控词表 JSON（默认同技能目录）")
     parser.add_argument("--source", action="append", default=[], help="source_file=pages.json，可重复")
     parser.add_argument("--table-index", action="append", default=[], help="source_file=table-cells.json，可重复")
+    parser.add_argument("--pdf", action="append", default=[], help="source_file=实际.pdf，可重复；认证 PDF 哈希/物理页/bbox，需 PyMuPDF")
     parser.add_argument("--strict", action="store_true", help="warning 也计为失败")
     parser.add_argument("--structure-only", action="store_true", help="仅限合成结构测试；不是源文认证")
     parser.add_argument("--schema", default=str(SKILL_DIR / "result.schema.json"), help="result JSON Schema；默认随 Skill 加载")
@@ -167,6 +208,7 @@ def main(argv=None):
         case = va.read_json(args.case) if args.case else None
         sources = va.SourceRegistry(args.source) if args.source else None
         tables = va.TableRegistry(args.table_index) if args.table_index else None
+        pdfs = va.PdfRegistry(args.pdf) if args.pdf else None
         vocab_path = args.vocab or str(SKILL_DIR / "controlled-vocabularies.json")
         vocab = va.load_vocab(vocab_path)
         if vocab is None:
@@ -174,7 +216,7 @@ def main(argv=None):
         if case is not None:
             validate_case_contract(data, case, errors)
         count = va.validate_document(data, vocab, errors, warnings, args.strict, sources, tables,
-                                     path.resolve().parent, args.structure_only)
+                                     path.resolve().parent, args.structure_only, pdfs)
         assertions = va.load_result_assertions(data, path.resolve().parent, [], [])
         if not args.no_schema:
             schema_summary = validate_schemas(data, assertions, args.schema, args.assertion_schema, errors, warnings)
@@ -192,6 +234,12 @@ def main(argv=None):
         "mode": "structure-only" if args.structure_only else "source-grounded",
         "source_bindings": args.source,
         "table_index_bindings": args.table_index,
+        "pdf_bindings": args.pdf,
+        "pdf_authentication": {
+            "enabled": bool(args.pdf),
+            "checks": ["pdf_sha256", "physical_page_mapping", "page_text_similarity", "table_bbox_readback"] if args.pdf else [],
+            "limitation": "未提供 --pdf 时，source/page 索引没有独立 PDF 身份认证；即使提供，也不证明科学语义。",
+        },
         "assertion_count": count,
         "passed": passed,
         "errors": errors,
@@ -199,6 +247,7 @@ def main(argv=None):
         "schema_validation": schema_summary,
         "table_semantics": table_review_summary(assertions),
         "render_semantics": render_review_summary(assertions),
+        "text_semantics": text_semantics_summary(assertions),
     }
     if args.report:
         try:

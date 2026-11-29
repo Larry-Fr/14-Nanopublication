@@ -1,5 +1,5 @@
 {
-  "vocab_version": "0.3.0",
+  "vocab_version": "0.4.0",
   "title": "Nanopublication 断言拆解受控词表",
   "description": "14 个高频首选 predicate 用于快速决策，其余 16 个保留为低频/领域扩展；闭合枚举与旧字段映射保持兼容。取值与校验以本文件为准。",
   "preferred_predicates": ["has_value", "measured_by", "greater_than", "less_than", "equal_to", "correlates_with", "associated_with", "causes", "inhibits", "activates", "requires", "is_a", "part_of", "reported_in"],

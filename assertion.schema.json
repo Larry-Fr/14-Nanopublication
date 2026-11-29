@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "NanopublicationAssertion",
-  "description": "v0.3.0 单条可判定科研断言。为避免旧版 jsonschema 对 URN $id + 内部 $ref 的解析缺陷，本 Schema 不设置 $id，仅使用本地 definitions 引用。fragment/raw_fragment 保存文本层原值；rendered_fragment 只保存经视觉复核的读法，并绑定可审计图像证据。",
+  "description": "v0.4.0 单条可判定科研断言。为避免旧版 jsonschema 对 URN $id + 内部 $ref 的解析缺陷，本 Schema 不设置 $id，仅使用本地 definitions 引用。fragment/raw_fragment 保存文本层原值；rendered_fragment 只保存经视觉复核的读法，并绑定可审计图像证据。",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "statement", "claim_type", "subject", "predicate", "object", "evidence", "evidence_locator", "source_metadata", "confidence_basis", "status"],
@@ -31,6 +31,7 @@
     "negation": { "type": "boolean", "default": false },
     "object": { "type": "string", "minLength": 1 },
     "conditions": { "type": "array", "items": { "type": "string" } },
+    "condition_refs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "条件所引用断言的 ID；其 verified 证据可为条件数值提供锚，禁止自引用。" },
     "scope": { "type": ["string", "null"] },
     "evidence": {
       "type": "object",
@@ -44,7 +45,7 @@
         "normalization_note": { "type": ["string", "null"], "description": "逐项记录原值→渲染值，如文本层 61.3→页面 ±1.3。" },
         "text_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$", "description": "raw_fragment（缺省即 fragment）的 UTF-8 字节 SHA-256。" },
         "render_evidence": {
-          "type": "object",
+          "type": ["object", "null"],
           "additionalProperties": false,
           "required": ["page", "bbox", "image_path", "image_sha256", "rendered_at"],
           "properties": {
@@ -73,12 +74,12 @@
           "if": { "required": ["rendered_fragment"], "properties": { "rendered_fragment": { "type": "string" } } },
           "then": {
             "required": ["raw_fragment", "rendering_verified", "normalization_note", "text_sha256", "render_evidence"],
-            "properties": { "rendering_verified": { "const": true }, "normalization_note": { "type": "string", "minLength": 1 } }
+            "properties": { "rendering_verified": { "const": true }, "normalization_note": { "type": "string", "minLength": 1 }, "render_evidence": { "type": "object" } }
           }
         },
         {
           "if": { "required": ["rendering_verified"], "properties": { "rendering_verified": { "const": true } } },
-          "then": { "required": ["rendered_fragment", "render_evidence"], "properties": { "rendered_fragment": { "type": "string", "minLength": 1 } } }
+          "then": { "required": ["rendered_fragment", "render_evidence"], "properties": { "rendered_fragment": { "type": "string", "minLength": 1 }, "render_evidence": { "type": "object" } } }
         },
         {
           "if": { "properties": { "evidence_type": { "const": "indirect" } }, "required": ["evidence_type"] },
@@ -87,7 +88,7 @@
       ]
     },
     "evidence_locator": { "$ref": "#/definitions/locator" },
-    "additional_locators": { "type": "array", "items": { "$ref": "#/definitions/locator" } },
+    "additional_locators": { "type": ["array", "null"], "items": { "$ref": "#/definitions/locator" } },
     "source_metadata": {
       "type": "object",
       "additionalProperties": true,
@@ -188,7 +189,7 @@
         },
         "figure": { "type": ["string", "null"] },
         "table": { "type": ["string", "null"] },
-        "table_binding": { "$ref": "#/definitions/tableBinding" },
+        "table_binding": { "anyOf": [{ "$ref": "#/definitions/tableBinding" }, { "type": "null" }] },
         "formula": { "type": ["string", "null"] },
         "offset": {
           "anyOf": [
